@@ -29,7 +29,9 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | Switch Mac desktops (Spaces) | Swipe sideways with two fingers over the remote desktop with **Mac gestures** on. With it off, hold **Control** while swiping. You can also pin **Previous desktop** and **Next desktop** on the quick bar. |
 | Open Mac Spotlight | With **Mac gestures** on, tap Command twice quickly. You can also press **⌥ Space** or pin **Spotlight** on the quick bar. |
 | Switch Mac apps from the keyboard | Press **⌥ Tab** to switch or **⇧ ⌥ Tab** to switch backward. |
-| Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
+| Type on the screen | Tap either Shift key for a capital. Hold **⌫** at the top right to keep deleting. **Return** stays at the bottom right. |
+| Type punctuation | Comma and period flank the space bar. Tap **123** for numbers, slash and semicolon, **#+=** for more symbols, and **ABC** for letters. |
+| Move the pointer while typing | Slide over the keys. Tap the Mac display to click there, or switch to **Trackpad** and tap to click at the current pointer. |
 | Switch to a different Mac | Open **… → Switch Mac** and choose a saved computer. The current session ends before the new one starts. |
 | Change monitors | Tap the numbered monitor button. Each Mac remembers its own last display. |
 | Bring a window to this monitor | Tap a Dock icon or choose **Switch app**. Resizable windows fit around the menu bar and Dock. Use **Fit / Restore** to undo the move. |

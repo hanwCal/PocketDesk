@@ -16,8 +16,12 @@ struct TouchDeck: UIViewRepresentable {
 
 private final class Cap: UIButton {
     var token = ""
-    var weight: CGFloat = 1
+    var weight: CGFloat { KeyboardLayout.width(for: token) }
+    var hitPadding: CGFloat = 0
     var baseColor = UIColor.clear
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -hitPadding, dy: -hitPadding).contains(point)
+    }
     override var isHighlighted: Bool {
         didSet { backgroundColor = isHighlighted ? .systemGray : baseColor }
     }
@@ -39,16 +43,20 @@ final class KeySurface: UIView {
     }
     private let modifiersAllowed: Set<String> = ["shift", "cmd", "alt", "ctrl"]
     private var modifiers: Set<String> = []
-    private var symbols = false
+    private var page = KeyboardLayout.letters
     private var rows: [[Cap]] = []
     private var repeatTimer: Timer?
     private let padHint = UILabel()
     private let feedback = UISelectionFeedbackGenerator()
     private let accent = UIColor(red: 0.48, green: 0.89, blue: 0.86, alpha: 1)
-    private let names: [String: String] = [
-        "escape":"esc", "shift":"⇧", "backspace":"⌫", "return":"↵", "cmd":"⌘",
-        "ctrl":"⌃", "alt":"⌥", "tab":"⇥", "space":"space", "left":"←", "right":"→",
-        "up":"↑", "down":"↓", "click":"Click"
+    private let icons = [
+        "shift":"shift", "backspace":"delete.left", "return":"return", "cmd":"command",
+        "ctrl":"control", "alt":"option", "tab":"arrow.right.to.line",
+        "left":"arrow.left", "right":"arrow.right", "up":"arrow.up", "down":"arrow.down"
+    ]
+    private let spokenNames = [
+        "backspace":"Delete", "cmd":"Command", "ctrl":"Control", "alt":"Option",
+        "shift":"Shift", "return":"Return", "123":"Numbers", "ABC":"Letters", "#+=":"Symbols"
     ]
 
     override init(frame: CGRect) {
@@ -83,46 +91,36 @@ final class KeySurface: UIView {
             guard let self, self.pad else { return }
             self.send(event)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(endHold),
+            name: UIApplication.willResignActiveNotification, object: nil)
         renderKeys()
     }
 
     required init?(coder: NSCoder) { nil }
-
-    private var layout: [[String]] {
-        let utility = ["escape", "tab", "ctrl", "alt", "cmd", "left", "up", "down", "right", "click"]
-        let letters = symbols ? "1234567890" : "qwertyuiop"
-        let middle = symbols ? (modifiers.contains("shift") ? "~^|\\{}<>`" : "-/:;()$&@") : "asdfghjkl"
-        let bottom = symbols ? (modifiers.contains("shift") ? "+*=_%€£" : "[]#?!\"'") : "zxcvbnm"
-        return [utility, letters.map(String.init), middle.map(String.init) + ["backspace"],
-                ["shift"] + bottom.map(String.init) + [symbols ? "=" : ";"],
-                [symbols ? "ABC" : "123", ",", "space", ".", "/", "return"]]
-    }
 
     private func renderKeys() {
         padHint.isHidden = !pad
         rows.flatMap { $0 }.forEach { $0.removeFromSuperview() }
         rows = []
         if pad { return }
-        for (i, tokens) in layout.enumerated() {
+        for tokens in page.rows {
             var caps: [Cap] = []
             for token in tokens {
                 let cap = Cap(type: .custom)
                 cap.token = token
-                switch token {
-                case "click": cap.weight = 1.35
-                case "space": cap.weight = 4.1
-                case "123", "ABC", "shift", "return": cap.weight = 1.42
-                default: break
+                if let icon = icons[token] {
+                    let size: CGFloat = ["backspace", "shift", "return"].contains(token) ? 19 : 17
+                    cap.setImage(UIImage(systemName: icon, withConfiguration:
+                        UIImage.SymbolConfiguration(pointSize: size, weight: .medium)), for: .normal)
                 }
-                let size: CGFloat = ["escape", "click", "123", "ABC", "space"].contains(token) ? 14 : 21
-                cap.titleLabel?.font = .systemFont(ofSize: size, weight: .medium)
+                cap.titleLabel?.font = .systemFont(ofSize: token.count == 1 ? 22 : 15, weight: .regular)
                 cap.titleLabel?.adjustsFontSizeToFitWidth = true
                 cap.titleLabel?.minimumScaleFactor = 0.65
                 cap.layer.cornerCurve = .continuous
                 cap.layer.cornerRadius = 8
-                cap.accessibilityLabel = token
+                cap.accessibilityIdentifier = "key." + token
+                cap.accessibilityLabel = spokenNames[token] ?? token
                 cap.accessibilityTraits = .keyboardKey
-                cap.tag = i
                 cap.addTarget(self, action: #selector(typeKey), for: .touchUpInside)
                 addSubview(cap)
                 caps.append(cap)
@@ -138,11 +136,15 @@ final class KeySurface: UIView {
         for cap in rows.flatMap({ $0 }) {
             let token = cap.token
             let selected = modifiers.contains(token)
-            cap.setTitle(names[token] ?? (shifted ? token.uppercased() : token), for: .normal)
+            if icons[token] == nil {
+                let title = token == "escape" ? "esc" : token
+                cap.setTitle(KeyboardLayout.character(title, shifted: shifted), for: .normal)
+            }
             if selected { cap.accessibilityTraits.insert(.selected) }
             else { cap.accessibilityTraits.remove(.selected) }
-            cap.setTitleColor(selected ? .black : token == "click" ? accent : .white, for: .normal)
-            let utility = cap.tag == 0 || (names[token] != nil && token != "space")
+            cap.tintColor = selected ? .black : .white
+            cap.setTitleColor(cap.tintColor, for: .normal)
+            let utility = token.count > 1 && token != "space"
             cap.baseColor = selected ? accent : UIColor(white: utility ? 0.18 : 0.275, alpha: 1)
             cap.backgroundColor = cap.baseColor
         }
@@ -155,9 +157,11 @@ final class KeySurface: UIView {
         let gap: CGFloat = bounds.width < 420 ? 3 : 5
         let line = bounds.height / CGFloat(rows.count)
         for (i, row) in rows.enumerated() {
-            let unit = bounds.width / row.reduce(0) { $0 + $1.weight }
-            var x: CGFloat = 0
+            let total = row.reduce(CGFloat.zero) { $0 + $1.weight }
+            let unit = bounds.width / max(10, total)
+            var x = (bounds.width - total * unit) / 2
             for key in row {
+                key.hitPadding = gap / 2
                 key.frame = CGRect(x: x, y: CGFloat(i) * line, width: key.weight * unit, height: line)
                     .insetBy(dx: gap / 2, dy: gap / 2)
                 x += key.weight * unit
@@ -170,26 +174,23 @@ final class KeySurface: UIView {
         feedback.selectionChanged()
         if modifiersAllowed.contains(token) {
             if !modifiers.insert(token).inserted { modifiers.remove(token) }
-            if symbols && token == "shift" { renderKeys() } else { refresh() }
+            refresh()
             return
         }
-        if token == "123" || token == "ABC" {
-            symbols.toggle()
+        if let destination = KeyboardLayout.destination(for: token) {
+            page = destination
             modifiers.removeAll()
             renderKeys()
             return
         }
-        if token == "click" {
-            send(["type":"click", "button":"left", "count":1])
-        } else if names[token] == nil && modifiers.isSubset(of: ["shift"]) {
-            send(["type":"text", "text":modifiers.contains("shift") ? token.uppercased() : token])
+        if token.count == 1 && modifiers.isSubset(of: ["shift"]) {
+            send(["type":"text", "text":KeyboardLayout.character(token, shifted: modifiers.contains("shift"))])
         } else {
             send(["type":"key", "key":token, "mods":Array(modifiers)])
         }
         if !modifiers.isEmpty {
-            let resetSymbols = symbols && modifiers.contains("shift")
             modifiers.removeAll()
-            if resetSymbols { renderKeys() } else { refresh() }
+            refresh()
         }
     }
 
@@ -236,7 +237,7 @@ final class KeySurface: UIView {
 
     private var lastPoint = CGPoint.zero
 
-    private func endHold() {
+    @objc private func endHold() {
         repeatTimer?.invalidate()
         repeatTimer = nil
         if dragging {

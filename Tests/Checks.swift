@@ -19,6 +19,34 @@ import AppKit
         }
         print("PASS window placement, menu and Dock insets, pointer bounds")
 
+        let alphabet = KeyboardLayout.letters.rows
+        precondition(alphabet[1].joined() == "qwertyuiop" && alphabet[2].joined() == "asdfghjkl")
+        precondition(alphabet[3] == ["shift"] + "zxcvbnm".map(String.init) + ["shift"])
+        precondition(KeyboardLayout.destination(for: "123") == .numbers)
+        precondition(KeyboardLayout.destination(for: "#+=") == .symbols)
+        precondition(KeyboardLayout.destination(for: "ABC") == .letters)
+        precondition(KeyboardLayout.numbers.rows[1].joined() == "1234567890")
+        precondition(KeyboardLayout.character("q", shifted: true) == "Q")
+        precondition(KeyboardLayout.character("4", shifted: true) == "$")
+        precondition(KeyboardLayout.character("123", shifted: true) == "123")
+        var printable = Set<String>()
+        for page in KeyboardLayout.allCases {
+            let keys = page.rows.flatMap { $0 }
+            precondition(!keys.contains("click") && keys.filter { $0 == "backspace" }.count == 1)
+            precondition(page.rows[0] == alphabet[0] && page.rows[0].last == "backspace")
+            precondition(page.rows[3].last == "shift")
+            precondition(page.rows[4] == [page == .letters ? "123" : "ABC", ",", "space", ".", "return"])
+            for (index, row) in page.rows.enumerated() where index > 0 {
+                let total = row.reduce(CGFloat.zero) { $0 + KeyboardLayout.width(for: $1) }
+                precondition(total == (page == .letters && index == 2 ? 9 : 10))
+            }
+            printable.formUnion(keys.filter { $0.count == 1 })
+        }
+        for character in "0123456789!@#$%^&*()_+-=[]{}\\|;:'\",.<>/?~\u{60}€£" {
+            precondition(printable.contains(String(character)))
+        }
+        print("PASS touch keyboard geometry, Delete and Return placement, page switches and punctuation")
+
         func stroke(_ usage: Int, _ characters: String = "", _ base: String = "", _ mods: [String] = []) -> HardwareStroke? {
             HardwareStroke.translate(usage: usage, characters: characters, base: base, mods: mods)
         }

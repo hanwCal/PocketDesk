@@ -623,7 +623,8 @@ struct DeskView: View {
                     Label("Click and drag with the trackpad, or hold Option and slide two fingers over the Mac desktop to drag without clicking. Lift both fingers to drop.", systemImage:"hand.draw")
                     Label("Hold Control and swipe horizontally with two fingers to change Mac desktops. This uses the Mac’s Control–arrow shortcuts. iPadOS handles its own multitasking gestures.", systemImage:"rectangle.on.rectangle")
                     Label("iPadOS uses ⌘ Space and ⌘ Tab for itself. With Use Option shortcuts enabled, press ⌥ Space for Mac Spotlight and ⌥ Tab to switch Mac apps. Add Shift to switch backward.", systemImage:"command")
-                    Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
+                    Label("Slide over the keys to move the pointer. Tap the Mac display or the trackpad to click. Tap a modifier before the next key.", systemImage:"keyboard")
+                    Label("Delete is at the top right. Hold it to keep deleting. Tap 123 for numbers and punctuation, then #+= for more symbols.", systemImage:"delete.left")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")
                 }

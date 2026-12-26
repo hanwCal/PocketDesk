@@ -41,6 +41,12 @@ For a manual check, open **… → Switch app** while the desktop is changing. T
 4. While the second Mac is offline, tap it and then tap the first Mac during retries. Wait through the retry interval. The first Mac should remain connected.
 5. To test removal on a disposable pairing, choose **Forget Mac** and cancel first. Then confirm, relaunch and check the other Mac is still available.
 
+## On-screen keyboard
+
+1. Open **Keyboard** in portrait on iPhone and landscape on iPad. Verify that the middle letter row is centered. Type with each Shift key, then tap a lowercase letter. Check that **⌫** at the top right deletes one character, repeats while held and stops on release. Verify **Return** at the bottom right.
+2. Tap **123** and try the digits, slash, semicolon and right Shift with 4. Check **#+=** for symbols and **ABC** to return. Delete and Return should stay in place across pages.
+3. Slide across several keys. The Mac pointer should move without typing. Switch to **Trackpad**, tap once to click at the pointer, then return to the keyboard.
+
 ## iPad keyboard
 
 1. Connect a physical keyboard and open a disposable document on the selected Mac display. Click the document with the trackpad. Type lowercase, uppercase and punctuation, then check Return, Tab, Backspace and held arrow keys.
