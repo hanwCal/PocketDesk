@@ -1,0 +1,48 @@
+#!/bin/bash
+# Add this host to the PocketDesk app already installed by the signing Mac.
+set -euo pipefail
+if [[ $# != 2 ]] || ! [[ "$1" =~ ^([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40})$ ]] ||
+    ! [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$ ]]; then
+    echo "Usage: bin/pair-device DEVICE_UDID APP_BUNDLE_ID" >&2
+    exit 2
+fi
+id="$1"
+bundle="$2"
+support="$HOME/Library/Application Support/PocketDesk"
+pair="$support/pair.json"
+if [[ -L "$support" || -L "$pair" || ! -f "$pair" || ! -O "$pair" || ! -s "$pair" ]] ||
+    [[ "$(stat -f '%Lp' "$pair")" != 600 ]]; then
+    echo "Install this Mac’s host first. Its pairing file must be private to your account." >&2
+    exit 1
+fi
+
+# Ask only for non-name columns. A device name cannot be mistaken for its UDID.
+if ! xcrun devicectl list devices --timeout 15 --hide-headers --hide-default-columns \
+    --columns Identifier State Fidelity | awk -v id="$id" '
+    {
+        device = physical = usable = 0
+        for (i = 1; i <= NF; i++) {
+            if (tolower($i) == tolower(id)) device = 1
+            if ($i == "physical") physical = 1
+            if ($i == "available" || $i == "connected") usable = 1
+        }
+        if (device && physical && usable) ok = 1
+    }
+    END { exit !ok }'; then
+    echo "Connect and trust a physical iPhone or iPad and check its UDID." >&2
+    exit 1
+fi
+if ! xcrun devicectl device info lockState --timeout 15 --device "$id" | grep 'passcodeRequired: false' >/dev/null; then
+    echo "Unlock the device and keep it connected while pairing." >&2
+    exit 1
+fi
+if ! xcrun devicectl device info apps --timeout 20 --device "$id" --bundle-id "$bundle" \
+    --require-container-access --hide-headers --hide-default-columns --columns Name |
+    awk '$1 == "PocketDesk" && NF == 1 { ok=1 } END { exit !ok }'; then
+    echo "PocketDesk is unavailable for this bundle ID. Check the ID and install the development build first." >&2
+    exit 1
+fi
+
+xcrun devicectl device copy to --timeout 30 --device "$id" --domain-type appDataContainer \
+    --domain-identifier "$bundle" --source "$pair" --destination Documents/pair.json
+xcrun devicectl device process launch --timeout 30 --device "$id" --terminate-existing "$bundle" -- --connect

@@ -1,6 +1,6 @@
 # Set up PocketDesk
 
-Use a Mac you administer and an iPhone or iPad you trust. Each paired device can see the desktop and control the signed-in Mac account. Set up the relay once, then repeat the client step for each device.
+Use Macs you administer and an iPhone or iPad you trust. Each paired device can see the desktop and control the signed-in Mac account. Start with one Mac, then [add other Macs](#4-add-another-mac) to the same app. Repeat the client step for each additional iPhone or iPad.
 
 ## What you need
 
@@ -41,7 +41,7 @@ ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes \
   -R 127.0.0.1:18894:127.0.0.1:8894 desk-relay
 ```
 
-For a persistent connection, stop that test with Control-C and run `bin/tunnel desk-relay`. This installs and starts a per-user launch agent that restarts SSH if it exits. Use one tunnel at a time.
+For a persistent connection, stop that test with Control-C and run `bin/tunnel desk-relay`. This installs and starts a per-user launch agent that restarts SSH if it exits. Use one tunnel per Mac. The optional second argument is the relay's loopback port, which defaults to `18894`.
 
 ## 2. Build and start the Mac host
 
@@ -74,9 +74,44 @@ bin/phone-build -allowProvisioningUpdates
 bin/phone-install "$DEVICE_ID"
 ```
 
-Keep the device unlocked. The installer launches the app and requests a connection. On later launches, tap **Connect**. The same build can be installed on another device covered by its provisioning profile. Set `DEVICE_ID` for that device before repeating the install.
+Keep the device unlocked. The installer launches the app and requests a connection. On later launches, tap the Mac in **My Macs**. The same build can be installed on another device covered by its provisioning profile. Set `DEVICE_ID` for that device before repeating the install.
 
 The first pairing copies a configuration file into the signed app's container. The app imports it into the device-only Keychain and removes the staging file. If installation is interrupted, reopen the app while unlocked to finish importing. Never send the pairing file to someone else.
+
+## 4. Add another Mac
+
+Keep the first Mac, its key and its existing endpoint unchanged. Each additional Mac needs its own key, exact WebSocket path and free relay port. Every Mac listens locally on `127.0.0.1:8894`.
+
+| Mac | Address used by the app | Tunnel command on that Mac |
+| --- | --- | --- |
+| First Mac | `wss://desk.example.com/pocketdesk/v1` | `bin/tunnel desk-relay` |
+| Studio | `wss://desk.example.com/pocketdesk/v1/studio` | `bin/tunnel desk-relay 18895` |
+
+1. On the relay, merge the second route from [Caddyfile.multi.example](Caddyfile.multi.example) into your site, then validate and reload as in step 1. Pick a different relay port between 1024 and 65535 if `18895` is taken. Change it in both the Caddy route and the tunnel command. The public TLS port is separate. For example, a relay serving TLS on port 8443 uses `wss://desk.example.com:8443/pocketdesk/v1/studio`.
+2. On the **second Mac**, configure its own SSH access to the relay, install the build tools and signing identity, then run the following commands. The suffix must be one path segment of up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter or digit.
+
+   ```sh
+   bin/tunnel desk-relay 18895
+   swift bin/icon.swift
+   bin/host-build
+   bin/host-install wss://desk.example.com/pocketdesk/v1/studio
+   ```
+
+3. Grant the Mac permissions from step 2. Keep the **same signed PocketDesk app** on the phone or tablet. If it predates multi-Mac support, [update it](#updates) once on the original signing Mac with the same team and bundle ID before pairing another host.
+4. Disconnect any active session. Plug the unlocked device into the second Mac, trust it, and verify the physical device UDID. Tap **Add Mac** in **My Macs** to see the pairing command with the installed app’s bundle ID.
+
+   ```sh
+   xcrun devicectl list devices
+   export DEVICE_ID='YOUR_DEVICE_UDID'
+   export POCKETDESK_BUNDLE_ID='com.example.yourapp.pocketdesk'
+   bin/pair-device "$DEVICE_ID" "$POCKETDESK_BUNDLE_ID"
+   ```
+
+The pairing helper copies only this Mac’s pairing file directly into the existing app and launches it. It does not reinstall the app. Let the import finish before pairing the next Mac. Never copy a key between Macs or put one on the relay. The app learns the Mac’s name when it connects.
+
+In **My Macs**, tap a saved Mac to connect. Open its **…** menu and choose **Rename** to give it a local name or **Forget Mac** to remove it from this device. Neither action changes the Mac or any other device.
+
+If the app asks to replace a key at an existing address, choose **Replace pairing** only if you deliberately rotated that Mac’s key. If you meant to add a different Mac, choose **Keep existing** and correct the conflicting route and endpoint. Pairing the same key at a new, unused address updates its saved address.
 
 ## Updates
 
@@ -96,6 +131,8 @@ The host keeps its pairing on update. A development build needs signing again wh
 | Symptom | What to check |
 | --- | --- |
 | Cannot reach the Mac | Check that the Mac is awake, signed in and online, and access is enabled in the menu bar. Check the endpoint path, TLS certificate and SSH forwarding. The tunnel agent logs to `~/Library/Logs/PocketDeskTunnel.log`. |
+| The second Mac fails to connect | Check that each relay port is unique and its Caddy route matches the exact path. The relay port is the second argument to `bin/tunnel`. |
+| Pairing helper cannot find the app | Verify the physical device UDID, exact installed bundle ID and Developer Mode. Keep the phone or tablet unlocked and let Xcode finish preparing it on this Mac. |
 | Connected but no video | Check Screen Recording access for the installed host, restart it and select a connected display. Practice mode tests the link without sharing your desktop. |
 | Video but no input | Check Accessibility for the same host app. |
 | Pairing prompt | Unlock the device and tap **Check pairing**. For a new device, use `bin/phone-install`. |
@@ -108,6 +145,8 @@ With the original local build available and the device connected, run `bin/phone
 
 Choose **Pause access** from the Mac menu bar when idle or **Disconnect and pause** in the **LIVE** menu during a session. The pause persists when the host restarts. Paired devices can exchange files in `~/PocketDesk Transfers` even when desktop permissions are off. Pause the host to stop all remote access through PocketDesk.
 
-All clients paired to this Mac share one key. To revoke access after losing a device or to change the endpoint, pause and quit the host. Delete only `~/Library/Application Support/PocketDesk/pair.json` on the Mac. Run `bin/host-install` with your current endpoint. Pair each trusted device again and choose **Resume access** when ready. Tap **Connect** on the device after resuming. Old pairings will no longer work.
+**Change the address only.** Pause and quit the affected host, update the relay route and tunnel, then run `bin/host-install --change-endpoint wss://desk.example.com/pocketdesk/v1/studio` on that Mac with the new URL. This keeps the existing key. Run `bin/pair-device "$DEVICE_ID" "$POCKETDESK_BUNDLE_ID"` for each trusted device, choose **Resume access** on the Mac and reconnect. An address change does not revoke access.
+
+**Revoke access.** All clients paired to a given Mac share that Mac’s key. After losing a device, repeat this process on every Mac it could access. Pause and quit the host. Delete only `~/Library/Application Support/PocketDesk/pair.json` on that Mac. Run `bin/host-install` with its current endpoint to generate a fresh key. Use `bin/pair-device` on each remaining trusted device, confirm the key replacement and choose **Resume access** on the Mac. Tap the Mac in **My Macs** on each device after resuming. Old pairings will no longer work.
 
 To remove the deployment, quit the host. If installed, unload the two jobs with `launchctl bootout "gui/$(id -u)/org.pocketdesk.tunnel"` and `launchctl bootout "gui/$(id -u)/org.pocketdesk.login"`. Remove their corresponding plists from `~/Library/LaunchAgents`, the host app, the pairing file and the relay route. Keep any documents you want from `~/PocketDesk Transfers`.

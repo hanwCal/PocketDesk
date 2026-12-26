@@ -25,7 +25,7 @@ struct DeskView: View {
                     workspace(geo)
                 }
             } else {
-                welcome
+                MacPicker(link: link) { guide = true }
             }
             if lifecycle != .active {
                 graphite.ignoresSafeArea()
@@ -63,63 +63,6 @@ struct DeskView: View {
         }
         .sheet(isPresented: $guide) { guideView }
         .sheet(isPresented: $files) { ExchangeView(exchange:link.exchange) }
-    }
-
-    private var welcome: some View {
-        let waiting = link.phase == "connecting"
-        let unpaired = link.phase == "unpaired"
-        let retry = link.phase == "error"
-        let title = unpaired ? "Pair your Mac" : link.hostName.isEmpty ? "MacBook" : link.hostName
-        return ScrollView {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "rectangle.connected.to.line.below").foregroundStyle(glow)
-                    Text("PocketDesk").font(.headline)
-                }
-                .padding(.bottom, 36)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 31)
-                        .fill(LinearGradient(colors: [glow.opacity(0.25),glow.opacity(0.05)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(RoundedRectangle(cornerRadius: 31).strokeBorder(glow.opacity(0.2)))
-                    Image(systemName: unpaired ? "link" : "laptopcomputer")
-                        .font(.system(size: 58, weight: .light)).foregroundStyle(glow)
-                }
-                .frame(width: 118, height: 108)
-                .padding(.bottom, 26)
-                Text(title).font(.system(.title, design: .rounded, weight: .bold))
-                    .multilineTextAlignment(.center)
-                Text(link.message.isEmpty ? (waiting ? "Connecting to your desktop…" : "See your Mac and control its apps.") : link.message)
-                    .foregroundStyle(retry ? Color.orange : Color.secondary)
-                    .font(.body).multilineTextAlignment(.center).padding(.top, 8)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    if waiting { link.disconnect() } else { link.connect() }
-                } label: {
-                    HStack(spacing: 10) {
-                        if waiting {
-                            ProgressView().tint(.black)
-                            Text("Cancel")
-                        } else {
-                            Text(unpaired ? "Check pairing" : retry ? "Try again" : "Connect")
-                            Image(systemName: "arrow.right")
-                        }
-                    }
-                    .font(.headline).foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 54).background(glow, in: Capsule())
-                }.buttonStyle(.plain).padding(.top, 30)
-                Button { guide = true } label: {
-                    Label("Controls & gestures", systemImage: "questionmark.circle")
-                        .font(.subheadline).padding(14)
-                }.foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: 380)
-            .padding(.horizontal, 26).padding(.vertical, 18)
-            .frame(maxWidth: .infinity)
-        }
-        .defaultScrollAnchor(.center, for: .alignment)
-        .background(RadialGradient(colors: [glow.opacity(0.10),.clear],
-                                   center: .init(x: 0.5, y: 0.32), startRadius: 0, endRadius: 320))
     }
 
     private func divider(_ geo: GeometryProxy) -> CGRect? {
@@ -315,6 +258,20 @@ struct DeskView: View {
         var navigation: [UIMenuElement] = []
         var editing: [UIMenuElement] = []
         var settings: [UIMenuElement] = []
+        if link.library.macs.count > 1 {
+            let choices = link.library.macs.map { mac in
+                let current = mac.id == link.library.selectedID
+                let id = mac.id
+                let item = action(mac.title, "desktopcomputer", selected: current, enabled: !current) {
+                    link.connect(to: id)
+                }
+                if link.library.macs.contains(where: { $0.id != id && $0.title == mac.title }) {
+                    item.subtitle = mac.address
+                }
+                return item
+            }
+            navigation.append(UIMenu(title:"Switch Mac", image: UIImage(systemName:"desktopcomputer"), children:choices))
+        }
         if desktop && !link.switching {
             if link.canControl && !link.apps.isEmpty {
                 navigation.append(UIMenu(title:"Switch app",image:UIImage(systemName:"square.grid.2x2"),children:appItems()))

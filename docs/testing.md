@@ -2,7 +2,7 @@
 
 ## Local checks
 
-Run `bin/check` from the project root on a Mac with Xcode installed. It checks shell syntax, type-checks the Mac and mobile targets, and exercises display geometry, command permissions, sleep confirmation and ordered messages with disposable keys. It does not start a remote session.
+Run `bin/check` from the project root on a Mac with Xcode installed. It checks shell syntax, type-checks the Mac and mobile targets, and exercises migration from a single pairing, isolated display preferences, renaming, forgetting, address collisions, key rotation, display geometry, command permissions, sleep confirmation and ordered messages with disposable keys. It does not start a remote session.
 
 To compile without a development team, use the following local build check. The client build is unsigned and the Mac build uses an ad hoc signature. For installation, rebuild using the [setup guide](setup.md).
 
@@ -27,8 +27,16 @@ bin/display-test-build
 | --- | --- |
 | `.build/probe` | An unpaired connection is refused. A paired client receives permissions and a ping reply. With screen access it also receives an H.264 keyframe. |
 | `.build/probe --check-busy` | With a device already streaming, a second client's background reconnect yields. |
-| `.build/probe --handoff` | The test client takes over. Tap **Connect** on a paired device within 45 seconds. The test client reports that it yielded to the device. |
+| `.build/probe --handoff` | The test client takes over. Select that Mac on a paired device within 45 seconds. The test client reports that it yielded to the device. |
 | `.build/files` | A generated file makes a round trip through the transfer directory. The test checks duplicate handling and removes its test file. |
 | `.build/DisplayProbe.app/Contents/MacOS/DisplayProbe` | A temporary test window moves to each connected display. It returns to the original position when the session ends. |
 
 For a manual check, open **… → Switch app** while the desktop is changing. The menu should stay in place until you make a selection. Open **System Action → Sleep Mac** and tap **Cancel**. The Mac should stay awake and the session should remain connected.
+
+## Two Macs
+
+1. Update an existing one-Mac installation. Verify it still connects without pairing again, then disconnect.
+2. [Pair another Mac](setup.md#4-add-another-mac). Check both names appear under **My Macs**. Rename one, close the app and reopen it. The name should persist locally.
+3. Choose a display on the first Mac. Use **… → Switch Mac** to connect to the second. Check that it shows the correct desktop, apps and monitors. Switch back and check the original display selection.
+4. While the second Mac is offline, tap it and then tap the first Mac during retries. Wait through the retry interval. The first Mac should remain connected.
+5. To test removal on a disposable pairing, choose **Forget Mac** and cancel first. Then confirm, relaunch and check the other Mac is still available.

@@ -1,0 +1,23 @@
+# Keep the first Mac on its original endpoint. Each additional Mac has its
+# own exact path and its own SSH remote forwarding port on the relay.
+desk.example.com {
+	@first {
+		method GET
+		path /pocketdesk/v1
+		header Upgrade websocket
+	}
+	handle @first {
+		reverse_proxy 127.0.0.1:18894
+	}
+	@studio {
+		method GET
+		path /pocketdesk/v1/studio
+		header Upgrade websocket
+	}
+	handle @studio {
+		reverse_proxy 127.0.0.1:18895
+	}
+	handle {
+		respond 404
+	}
+}

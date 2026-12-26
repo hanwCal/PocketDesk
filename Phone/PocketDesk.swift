@@ -1,28 +1,29 @@
 import SwiftUI
-import Security
 
 @main
 struct PocketDesk: App {
     @StateObject private var link = DeskLink()
     @Environment(\.scenePhase) private var state
-    @State private var resume = false
+    @State private var resumeID: UUID?
+    @State private var suspended = false
     @State private var started = false
     var body: some Scene {
         WindowGroup {
             DeskView(link: link).onAppear {
                 guard !started else { return }
                 started = true
-                if CommandLine.arguments.contains("--connect") { link.connect() }
-                else { link.prepare() }
+                link.prepare(autoConnect: CommandLine.arguments.contains("--connect"))
             }
         }
         .onChange(of: state) { _, value in
-            if value == .background {
-                resume = link.phase == "online" || link.phase == "connecting"
-                link.disconnect()
-            } else if value == .active, resume {
-                resume = false
-                link.connect(takeOver:false)
+            if value == .background, !suspended {
+                suspended = true
+                resumeID = link.phase == "online" || link.phase == "connecting" ? link.library.selectedID : nil
+                link.suspend()
+            } else if value == .active, suspended {
+                suspended = false
+                link.prepare(resumeID: resumeID)
+                resumeID = nil
             }
         }
     }
@@ -41,36 +42,6 @@ struct DeskApp: Identifiable {
     let active: Bool
 }
 
-/// The bootstrap file is delivered directly into this signed app's container
-/// over Apple's paired device service. Never ship a secret in the executable.
-private enum PhonePairing {
-    static func read() throws -> Pairing {
-        let bootstrap = URL.documentsDirectory.appendingPathComponent("pair.json")
-        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
-                                   kSecAttrService as String:Bundle.main.bundleIdentifier ?? "org.pocketdesk.client",
-                                   kSecAttrAccount as String:"desktop"]
-        if FileManager.default.fileExists(atPath:bootstrap.path) {
-            let bytes = try Data(contentsOf: bootstrap)
-            let pair = try Pairing.read(bytes)
-            let attributes: [String:Any] = [kSecValueData as String:bytes,
-                                             kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-            var status = SecItemUpdate(query as CFDictionary,attributes as CFDictionary)
-            if status == errSecItemNotFound {
-                status = SecItemAdd(query.merging(attributes){_,n in n} as CFDictionary,nil)
-            }
-            guard status == errSecSuccess else { throw DeskError.badPairing }
-            try FileManager.default.removeItem(at:bootstrap)
-            return pair
-        }
-        var request = query
-        request[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { throw DeskError.badPairing }
-        return try Pairing.read(data)
-    }
-}
-
 @MainActor
 final class DeskLink: ObservableObject {
     let video = DeskFrames()
@@ -83,7 +54,10 @@ final class DeskLink: ObservableObject {
     private var pendingEnd: String?
     @Published var phase = "idle"
     @Published var message = ""
-    @Published var hostName = UserDefaults.standard.string(forKey:"macName") ?? "MacBook"
+    @Published private(set) var library = MacLibrary()
+    @Published private(set) var replacementID: UUID?
+    private var pendingPair: Pairing?
+    var hostName: String { library.selected?.title ?? "Mac" }
     @Published var apps: [DeskApp] = []
     @Published var canControl = false
     var fps = 0
@@ -131,34 +105,122 @@ final class DeskLink: ObservableObject {
     private var sawPong = false
     private var verified = false
 
-    func prepare() {
-        do { _ = try PhonePairing.read() }
-        catch { unpaired() }
+    func prepare(autoConnect: Bool = false, resumeID: UUID? = nil) {
+        disconnect()
+        do {
+            library = try PhonePairing.load()
+            if let pair = try PhonePairing.stagedPair() {
+                try importPair(pair)
+            } else if let resumeID, library.selectedID == resumeID {
+                connect(to: resumeID, takeOver: false)
+                return
+            }
+            if library.macs.isEmpty { phase = "unpaired" }
+            else if autoConnect { connect() }
+        } catch MacLibrary.Conflict.addressInUse {
+            message = "Two saved Macs would use the same address. Give each Mac a separate relay route."
+        } catch PhonePairing.Failure.locked {
+            message = "Unlock this device, then tap Check pairing."
+        } catch {
+            message = "Couldn’t load the pairing. Check the device is unlocked and try pairing again."
+        }
+        record()
     }
 
-    private func unpaired() {
-        phase = "unpaired"
-        message = "Connect this device to your Mac and run the PocketDesk pairing tool. Then tap Check pairing."
-        record()
+    func suspend() {
+        disconnect()
+        library = MacLibrary()
+        pendingPair = nil
+        replacementID = nil
+    }
+
+    private func importPair(_ pair: Pairing, replacing: UUID? = nil) throws {
+        var next = library
+        do {
+            try next.upsert(pair, replacing: replacing)
+        } catch MacLibrary.Conflict.keyChanged(let id) {
+            pendingPair = pair
+            replacementID = id
+            return
+        }
+        try PhonePairing.save(next)
+        library = next
+        try FileManager.default.removeItem(at: PhonePairing.bootstrap)
+    }
+
+    func resolveReplacement(accept: Bool) {
+        guard let id = replacementID, let pending = pendingPair else { return }
+        replacementID = nil
+        pendingPair = nil
+        do {
+            guard let staged = try PhonePairing.stagedPair(),
+                  pending.key == staged.key, pending.url == staged.url else {
+                message = "The incoming pairing changed. Check pairing again."
+                return
+            }
+            if accept {
+                try importPair(staged, replacing: id)
+                connect(to: id)
+            } else {
+                try FileManager.default.removeItem(at: PhonePairing.bootstrap)
+                message = "Kept your saved Mac. Use a different relay address to add another Mac."
+            }
+        } catch { message = "Couldn’t finish pairing. Please try again." }
+    }
+
+    @discardableResult
+    private func updateLibrary(_ change: (inout MacLibrary) -> Void) -> Bool {
+        var next = library
+        change(&next)
+        do {
+            try PhonePairing.save(next)
+            library = next
+            return true
+        } catch {
+            message = "Couldn’t save changes. Unlock this device and try again."
+            return false
+        }
+    }
+
+    func rename(_ id: UUID, to name: String) {
+        guard phase != "online", phase != "connecting" else { return }
+        _ = updateLibrary { $0.rename(id, to: name) }
+    }
+
+    func forget(_ id: UUID) {
+        guard phase != "online", phase != "connecting" else { return }
+        if updateLibrary({ $0.forget(id) }) {
+            message = ""
+            phase = library.macs.isEmpty ? "unpaired" : "idle"
+            record()
+        }
     }
 
     private func record() {
         // No private desktop contents, names, events or tokens in diagnostics.
-        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching)"
+        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count)"
         if state != stats {
             stats = state
             try? state.write(to:URL.documentsDirectory.appendingPathComponent("status.txt"),atomically:true,encoding:.utf8)
         }
     }
 
-    func connect(takeOver:Bool = true) {
+    func connect(to requestedID: UUID? = nil, takeOver: Bool = true) {
+        guard pendingEnd == nil, replacementID == nil,
+              let id = requestedID ?? library.selectedID,
+              library.macs.contains(where: { $0.id == id }) else { return }
+        if library.selectedID != id {
+            guard updateLibrary({ $0.selectedID = id }) else { return }
+        }
         attempt = 0
-        begin(takeOver:takeOver)
+        begin(takeOver: takeOver)
     }
 
-    private func begin(takeOver:Bool = false) {
+    private func begin(takeOver: Bool = false) {
         disconnect()
-        guard let pair = try? PhonePairing.read() else { unpaired(); return }
+        guard let target = library.selected else { return }
+        let pair = target.pair
+        let preferred = target.preferredDisplay ?? ""
         phase = "connecting"
         if attempt > 0 { message = "Reconnecting to your Mac…  \(attempt) of 5" }
         record()
@@ -200,10 +262,11 @@ final class DeskLink: ObservableObject {
         receiveTask = Task { [weak self] in
             do {
                 guard case let .data(challenge) = try await socket.receive(), challenge.count == 32 else { throw DeskError.invalidMessage }
+                guard self?.session == id, !Task.isCancelled else { return }
                 let client = Wire.challenge()
                 let wire = try Wire(pair:pair,server:challenge,client:client,isHost:false)
                 let hello = try wire.event(["type":"hello","version":2,"client":clientID,"takeOver":takeOver,
-                        "monitor":UserDefaults.standard.string(forKey:"preferredDisplay") ?? ""])
+                        "monitor":preferred])
                 try await socket.send(.data(client + hello))
                 guard case let .data(response) = try await socket.receive() else { throw DeskError.invalidMessage }
                 let welcome = try wire.readEvent(response)
@@ -228,8 +291,9 @@ final class DeskLink: ObservableObject {
     private func online(_ wire:Wire, name:String) {
         self.wire = wire
         exchange.send = { [weak self] in self?.send($0) }
-        hostName = name
-        UserDefaults.standard.set(name,forKey:"macName")
+        if let macID = library.selectedID {
+            updateLibrary { $0.authenticated(macID, name: name) }
+        }
         lastPacket = Date()
         verified = true
         phase = "online"
@@ -265,8 +329,9 @@ final class DeskLink: ObservableObject {
                 self.awaitingFrame = false
                 self.switching = false
                 self.decodedStreams += 1
-                if !self.monitorID.isEmpty && !self.practicing {
-                    UserDefaults.standard.set(self.monitorID, forKey:"preferredDisplay")
+                if !self.monitorID.isEmpty, !self.practicing, let mac = self.library.selected,
+                   mac.preferredDisplay != self.monitorID {
+                    self.updateLibrary { $0.rememberDisplay(self.monitorID, for: mac.id) }
                 }
                 self.send(["type":"displayed","stream":self.streamToken])
                 if self.practicing, self.tryPractice {
@@ -449,7 +514,7 @@ final class DeskLink: ObservableObject {
     }
     private func handedOff() {
         disconnect()
-        message = "Another device is controlling this Mac. Tap Connect to take over."
+        message = "Another device is controlling this Mac. Select it again to take over."
     }
 
     private func fail(_ text:String) {

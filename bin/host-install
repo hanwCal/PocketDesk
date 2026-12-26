@@ -5,6 +5,24 @@ dest="$HOME/Applications/PocketDesk Host.app"
 support="$HOME/Library/Application Support/PocketDesk"
 pair="$support/pair.json"
 built=".build/PocketDesk Host.app"
+change=false
+if [[ "${1:-}" == --change-endpoint ]]; then change=true; shift; fi
+url="${1-}"
+if [[ $# -gt 1 || ( $# == 0 && ( "$change" == true || ! -f "$pair" ) ) ]]; then
+    echo "Usage: bin/host-install [--change-endpoint] [wss://hostname/pocketdesk/v1[/mac-name]]" >&2
+    exit 2
+fi
+if [[ $# == 1 ]]; then
+    endpoint='^wss://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:([1-9][0-9]{0,4}))?/pocketdesk/v1(/[a-z0-9][a-z0-9_-]{0,62})?$'
+    if ! [[ "$url" =~ $endpoint ]] || (( ${BASH_REMATCH[5]:-0} > 65535 )); then
+        echo "Use wss://hostname/pocketdesk/v1 with an optional TLS port and a single lowercase Mac suffix." >&2
+        exit 2
+    fi
+fi
+if [[ -L "$support" || -L "$pair" || ( "$change" == true && ! -s "$pair" ) ]]; then
+    echo "Expected a local pairing file. Check the installation before continuing." >&2
+    exit 1
+fi
 codesign --verify --strict "$built"
 if [[ -e "$dest" && "$(plutil -extract CFBundleIdentifier raw -o - "$dest/Contents/Info.plist")" != 'org.pocketdesk.host' ]]; then
     echo "An unrelated application already exists at the install path." >&2
@@ -14,16 +32,18 @@ umask 077
 mkdir -p "$HOME/Applications" "$support"
 chmod 700 "$support"
 if [[ ! -f "$pair" ]]; then
-    url="${1:?Supply your wss://hostname/pocketdesk/v1 endpoint on first install}"
-    if ! [[ "$url" =~ ^wss://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/pocketdesk/v1$ ]]; then
-        echo "Expected wss://hostname/pocketdesk/v1 with an optional port." >&2
-        exit 2
-    fi
     key="$(openssl rand -base64 32)"
     (set -C; printf '{"url":"%s","key":"%s"}\n' "$url" "$key" > "$pair")
     unset key
-elif [[ -n "${1:-}" && "${1:-}" != "$(plutil -extract url raw -o - "$pair")" ]]; then
-    echo "The existing pairing uses a different endpoint. Follow the re-pairing instructions." >&2
+elif [[ "$change" == true ]]; then
+    temp="$(mktemp "$support/.pair.XXXXXXXX")"
+    trap 'rm -f "$temp"' EXIT
+    plutil -replace url -string "$url" -o "$temp" "$pair"
+    chmod 600 "$temp"
+    mv "$temp" "$pair"
+    trap - EXIT
+elif [[ -n "$url" && "$url" != "$(plutil -extract url raw -o - "$pair")" ]]; then
+    echo "The pairing uses a different endpoint. To keep this Mac’s key and move its address, use --change-endpoint." >&2
     exit 1
 fi
 chmod 600 "$pair"
