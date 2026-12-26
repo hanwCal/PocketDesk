@@ -2,7 +2,7 @@
 
 Control your Macs from an iPhone or iPad. Slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
 
-[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Touch controls](#touch-controls) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
+[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Touch controls](#touch-controls) · [Magic Keyboard](#magic-keyboard-on-ipad) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 <p align="center">
   <img src="docs/screenshots/ipad-session.png" alt="PocketDesk on iPad in landscape, with a poster editor above the app switcher and Mac keyboard" width="86%">
@@ -26,8 +26,8 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | Scroll with a trackpad | Point at a Mac window and slide two fingers up, down or sideways. Over the touch pad, scrolling uses the current Mac pointer. |
 | Type with a Magic Keyboard | Click a text field on the Mac, then type. On iPad, attaching a keyboard hides the touch keys. Tap **Keyboard** on the quick bar to bring them back. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
 | Drag on the Mac from an iPad trackpad | Click and drag, or hold **Option** and slide two fingers over the remote desktop. Lift your fingers to drop. |
-| Switch Mac desktops (Spaces) | Hold **Control** and swipe horizontally with two fingers over the remote desktop. **Previous desktop** and **Next desktop** are also available under **… → System Action** and on the customizable quick bar. |
-| Open Mac Spotlight | Press **⌥ Space** on the physical keyboard. You can also pin **Spotlight** on the quick bar. |
+| Switch Mac desktops (Spaces) | Swipe sideways with two fingers over the remote desktop with **Mac gestures** on. With it off, hold **Control** while swiping. You can also pin **Previous desktop** and **Next desktop** on the quick bar. |
+| Open Mac Spotlight | With **Mac gestures** on, tap Command twice quickly. You can also press **⌥ Space** or pin **Spotlight** on the quick bar. |
 | Switch Mac apps from the keyboard | Press **⌥ Tab** to switch or **⇧ ⌥ Tab** to switch backward. |
 | Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
 | Switch to a different Mac | Open **… → Switch Mac** and choose a saved computer. The current session ends before the new one starts. |
@@ -42,11 +42,19 @@ iPadOS can take **⌘ Space** and **⌘ Tab** before they reach PocketDesk. Whil
 
 The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
 
-### Using an iPad trackpad
+### Magic Keyboard on iPad
+
+<p align="center">
+  <img src="docs/screenshots/ipad-magic-keyboard.png" alt="Magic Keyboard settings with Mac gestures enabled, showing how to switch desktops, open Spotlight and drag" width="86%">
+</p>
 
 The Quick Bar stays visible with the touch keys hidden. Your choice to show or hide the keys survives rotation while a physical keyboard is attached. Detach it to return to the normal touch layout.
 
-iPadOS supplies pointer and scroll events without the individual trackpad contacts. PocketDesk cannot forward raw three- or four-finger gestures or mirror Mac trackpad settings. The two-finger shortcuts above work on the remote desktop. Two-finger scrolling works in both directions. A secondary click on the trackpad sends a right-click to the Mac. For desktop switching, update PocketDesk Host on each Mac and keep its **Move left a space** and **Move right a space** keyboard shortcuts set to **Control–Left** and **Control–Right**. The host checks them before each switch.
+Open **… → Magic Keyboard → Mac gestures** to switch Mac desktops without holding a key. This setting is saved on the iPad. With the pointer over the Mac image, swipe sideways with two fingers to switch one desktop at a time. Vertical swipes still scroll. Turn the setting off to restore horizontal scrolling. You can click and drag or use secondary click in either mode. The Mac needs another desktop on that display and its standard **Move left a space** and **Move right a space** shortcuts enabled. PocketDesk Host checks those shortcuts before switching.
+
+iPadOS handles [multitasking gestures](https://support.apple.com/guide/ipad/trackpad-gestures-ipad66ce6358/ipados) and [system shortcuts](https://support.apple.com/en-us/102393) itself. The app receives [trackpad movement without individual finger contacts](https://developer.apple.com/videos/play/wwdc2020/10094/), so it cannot forward raw three- or four-finger gestures or mirror Mac trackpad settings.
+
+**Optional physical Command key setup.** To use the keys labeled **⌘ Space** and **⌘ Tab** on the Magic Keyboard, [swap Command and Option in iPad Settings](https://support.apple.com/guide/ipad/ipaddf61a0c2/ipados) under **General → Keyboard → Hardware Keyboard → Modifier Keys**. This changes the keys across **all iPad apps**. Then turn on **… → Magic Keyboard → I swapped Command and Option in iPad Settings**. PocketDesk reverses that swap for shortcuts it receives during remote sessions. This takes precedence over **Use Option shortcuts**. To undo, turn it off and restore both keys in iPad Settings.
 
 ### Customize the quick bar
 

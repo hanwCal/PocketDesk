@@ -9,6 +9,10 @@ struct DeskView: View {
     @StateObject private var keyboard = PhysicalKeyboard()
     @AppStorage("quickBar") private var bar = QuickBarPreferences(pinApps: UIDevice.current.userInterfaceIdiom == .pad)
     @AppStorage("optionShortcuts") private var optionShortcuts = true
+    @AppStorage("macGestures") private var macGestures = false
+    @AppStorage("swapCommandOption") private var swapCommandOption = false
+    @State private var keyboardSettings = false
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customizing = false
     @State private var pad = false
@@ -61,6 +65,7 @@ struct DeskView: View {
                 compose = false
                 guide = false
                 customizing = false
+                keyboardSettings = false
                 sound = false
                 files = false
                 curtain = false
@@ -79,11 +84,15 @@ struct DeskView: View {
         }
         // The editor can still own first responder after its binding goes
         // false. Wait for UIKit to finish dismissal before reclaiming focus.
-        .onChange(of: compose || files || guide || customizing) { _, presented in
+        .onChange(of: compose || files || guide || customizing || keyboardSettings) { _, presented in
             if presented { dismissingSheet = true }
         }
         .sheet(isPresented: $customizing, onDismiss: { dismissingSheet = false }) {
             QuickBarEditor(bar: $bar)
+        }
+        .sheet(isPresented: $keyboardSettings, onDismiss: { dismissingSheet = false }) {
+            MagicKeyboardSettings(macGestures: $macGestures, swapCommandOption: $swapCommandOption,
+                                  optionShortcuts: $optionShortcuts)
         }
         .sheet(isPresented: $compose, onDismiss: { dismissingSheet = false }) {
             TextEntry { text in link.send(["type":"text","text":text]) }
@@ -96,7 +105,8 @@ struct DeskView: View {
         let session = link.sessionID
         let enabled = lifecycle == .active && link.canControl && !link.switching && !link.needsPermission
             && activeMenu == nil && !compose && !files && !guide && !customizing && !dismissingSheet && !confirmSleep
-        return SessionKeyboard(enabled: enabled, optionShortcuts: optionShortcuts, send: { event in
+        return SessionKeyboard(enabled: enabled && !keyboardSettings, optionShortcuts: optionShortcuts,
+                               macGestures: isPad && macGestures, swapCommandOption: isPad && swapCommandOption, send: { event in
             guard link.sessionID == session, link.phase == "online" else { return }
             link.send(event)
         }, focusChanged: { ready in
@@ -145,8 +155,9 @@ struct DeskView: View {
         .onChange(of: w > h) { _, _ in
             if !keyboard.connected { hideDeck = nil }
         }
-        .onChange(of: [keyboard.connected, keysHidden], initial: true) {
-            link.keyboardLayout(attached: keyboard.connected, hidden: keysHidden)
+        .onChange(of: [keyboard.connected, keysHidden, macGestures, swapCommandOption], initial: true) {
+            link.keyboardLayout(attached: keyboard.connected, hidden: keysHidden,
+                                gestures: isPad && macGestures, swapped: isPad && swapCommandOption)
         }
     }
 
@@ -167,7 +178,8 @@ struct DeskView: View {
                     .multilineTextAlignment(.center).padding(20).frame(maxWidth:460).frame(maxWidth:.infinity)
                 }.defaultScrollAnchor(.center,for:.alignment)
             } else {
-                FrameSurface(frames:link.video,control:link.canControl,switching:link.switching,reset:reset,send:link.send)
+                FrameSurface(frames:link.video,control:link.canControl,switching:link.switching,reset:reset,
+                             macGestures:isPad && macGestures && !link.practicing,send:link.send)
             }
             if link.switching && !link.needsPermission {
                 Color.black.opacity(0.46)
@@ -400,14 +412,20 @@ struct DeskView: View {
                 let item = action(label,"command") {
                     link.send(["type":"key","key":key,"mods":key == "escape" ? ["cmd","alt"] : ["cmd"]])
                 }
-                if optionShortcuts && key == "space" { item.subtitle = "⌥ Space" }
-                if optionShortcuts && key == "tab" { item.subtitle = "⌥ Tab" }
+                if isPad && swapCommandOption {
+                    if key == "space" { item.subtitle = "⌘ Space" }
+                    if key == "tab" { item.subtitle = "⌘ Tab" }
+                } else if optionShortcuts {
+                    if key == "space" { item.subtitle = "⌥ Space" }
+                    if key == "tab" { item.subtitle = "⌥ Tab" }
+                }
                 return item
             }
-            let option = action("Use Option shortcuts", "keyboard", selected: optionShortcuts) {
+            let swapped = isPad && swapCommandOption
+            let option = action("Use Option shortcuts", "keyboard", selected: optionShortcuts && !swapped, enabled: !swapped) {
                 optionShortcuts.toggle()
             }
-            option.subtitle = "Send ⌥ Space and ⌥ Tab as Mac Command shortcuts"
+            option.subtitle = swapped ? "Using swapped keys in Magic Keyboard" : "Send ⌥ Space and ⌥ Tab as Mac Command shortcuts"
             editing.append(UIMenu(title:"Shortcuts", image:UIImage(systemName:"command"), children:
                 [UIMenu(options: .displayInline, children: shortcuts), UIMenu(options: .displayInline, children: [option])]))
             settings.append(action(curtain ? "Show Mac display" : "Cover Mac display",curtain ? "eye" : "eye.slash") { toggleCover() })
@@ -424,6 +442,11 @@ struct DeskView: View {
             })
         }
         navigation.append(action("Customize Quick Bar", "slider.horizontal.3") { customizing = true })
+        if isPad && link.canControl {
+            let input = action("Magic Keyboard", "keyboard") { keyboardSettings = true }
+            input.subtitle = macGestures ? "Mac gestures on" : "Gestures and shortcuts"
+            navigation.append(input)
+        }
         settings.append(action("Reset zoom","arrow.down.right.and.arrow.up.left") { reset += 1 })
         settings.append(action("Controls & gestures","questionmark.circle") { guide = true })
         let exit = action("Disconnect","power") { link.disconnect() }
@@ -592,11 +615,14 @@ struct DeskView: View {
                     Label("Pinch to zoom. Pan with one finger while zoomed.",systemImage:"plus.magnifyingglass")
                 }
                 Section("Keyboard & trackpad") {
+                    if isPad {
+                        Label("In the session menu, open Magic Keyboard to use sideways two-finger swipes for Mac desktops and double-tap Command for Mac Spotlight.", systemImage:"keyboard")
+                    }
                     Label("Point at a Mac window and scroll with two fingers in either direction. A secondary click on the trackpad sends a right-click.", systemImage:"hand.draw")
                     Label("On iPad, connecting a keyboard hides the touch keys. Tap Keyboard to show them again. You can keep typing on the physical keyboard either way.", systemImage:"keyboard.fill")
                     Label("Click and drag with the trackpad, or hold Option and slide two fingers over the Mac desktop to drag without clicking. Lift both fingers to drop.", systemImage:"hand.draw")
                     Label("Hold Control and swipe horizontally with two fingers to change Mac desktops. This uses the Mac’s Control–arrow shortcuts. iPadOS handles its own multitasking gestures.", systemImage:"rectangle.on.rectangle")
-                    Label("iPadOS uses ⌘ Space and ⌘ Tab for itself. Use ⌥ Space for Mac Spotlight and ⌥ Tab to switch Mac apps. Add Shift to switch backward. Change this in Shortcuts → Use Option shortcuts.", systemImage:"command")
+                    Label("iPadOS uses ⌘ Space and ⌘ Tab for itself. With Use Option shortcuts enabled, press ⌥ Space for Mac Spotlight and ⌥ Tab to switch Mac apps. Add Shift to switch backward.", systemImage:"command")
                     Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")

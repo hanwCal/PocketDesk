@@ -72,10 +72,11 @@ struct FrameSurface: View {
     let control: Bool
     let switching: Bool
     let reset: Int
+    var macGestures = false
     let send: (RemoteEvent) -> Void
     var body: some View {
         if let image = frames.image {
-            RemoteCanvas(image:image,control:control && !switching,reset:reset,send:send)
+            RemoteCanvas(image:image,control:control && !switching,reset:reset,macGestures:macGestures,send:send)
                 .allowsHitTesting(!switching)
         } else if !switching {
             VStack(spacing:12) {

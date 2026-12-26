@@ -19,8 +19,10 @@ struct ScrollRoute {
         self = ScrollRoute()
     }
 
-    mutating func forward(delta: CGPoint, cursor: CGPoint, imageFrame: CGRect?, send: (RemoteEvent) -> Void) {
-        guard !switched, delta.x.isFinite, delta.y.isFinite, delta != .zero else { return }
+    mutating func forward(delta: CGPoint, cursor: CGPoint, imageFrame: CGRect?, ending: Bool = false,
+                          send: (RemoteEvent) -> Void) {
+        guard !switched, delta.x.isFinite, delta.y.isFinite,
+              delta != .zero || (ending && mode == .spaces) else { return }
         if let frame = imageFrame {
             guard !frame.isEmpty, frame.contains(cursor) else { return }
             let point = CGPoint(x: (cursor.x - frame.minX) / frame.width,
@@ -32,13 +34,14 @@ struct ScrollRoute {
                 travel.y += delta.y
             }
             if mode == .spaces {
-                if abs(travel.y) > 12 && abs(travel.y) > abs(travel.x) {
-                    // A vertical Control-scroll still scrolls the document.
+                // Decide the axis once. Replay the entire vertical movement,
+                // including a tiny scroll that ended before reaching the threshold.
+                if (abs(travel.y) >= 8 || ending) && abs(travel.y) > abs(travel.x) {
                     mode = .scroll
                     forward(delta: travel, cursor: cursor, imageFrame: frame, send: send)
                     return
                 }
-                guard abs(travel.x) >= 48, abs(travel.x) > 1.5 * abs(travel.y) else { return }
+                guard abs(travel.x) >= 40, abs(travel.x) > 1.5 * abs(travel.y) else { return }
                 switched = true
                 send(["type":"point", "x":point.x, "y":point.y])
                 send(["type":"system", "action":travel.x < 0 ? "spaceRight" : "spaceLeft"])

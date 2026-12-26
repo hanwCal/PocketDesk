@@ -12,6 +12,9 @@ struct PocketDesk: App {
             DeskView(link: link).onAppear {
                 guard !started else { return }
                 started = true
+                if UIDevice.current.userInterfaceIdiom == .pad && CommandLine.arguments.contains("--enable-mac-gestures") {
+                    UserDefaults.standard.set(true, forKey: "macGestures")
+                }
                 link.prepare(autoConnect: CommandLine.arguments.contains("--connect"))
             }
         }
@@ -199,10 +202,14 @@ final class DeskLink: ObservableObject {
     private var keyboardReady = false
     private var physicalKeyboard = false
     private var touchKeysHidden = false
+    private var macGestures = false
+    private var swappedKeys = false
 
-    func keyboardLayout(attached: Bool, hidden: Bool) {
+    func keyboardLayout(attached: Bool, hidden: Bool, gestures: Bool, swapped: Bool) {
         physicalKeyboard = attached
         touchKeysHidden = hidden
+        macGestures = gestures
+        swappedKeys = swapped
         record()
     }
 
@@ -214,7 +221,7 @@ final class DeskLink: ObservableObject {
 
     private func record() {
         // No private desktop contents, names, events or tokens in diagnostics.
-        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count) keyboardReady=\(keyboardReady) physicalKeyboard=\(physicalKeyboard) touchKeysHidden=\(touchKeysHidden)"
+        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count) keyboardReady=\(keyboardReady) physicalKeyboard=\(physicalKeyboard) touchKeysHidden=\(touchKeysHidden) macGestures=\(macGestures) swappedKeys=\(swappedKeys)"
         if state != stats {
             stats = state
             try? state.write(to:URL.documentsDirectory.appendingPathComponent("status.txt"),atomically:true,encoding:.utf8)
@@ -502,6 +509,8 @@ final class DeskLink: ObservableObject {
         keyboardReady = false
         physicalKeyboard = false
         touchKeysHidden = false
+        macGestures = false
+        swappedKeys = false
         pendingEnd = nil
         systemActions = []
         retry?.cancel()

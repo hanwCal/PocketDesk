@@ -12,6 +12,9 @@ final class TrackpadScroll: NSObject {
     private weak var desktop: UIImageView?
     private var route = ScrollRoute()
     private var send: (RemoteEvent) -> Void = { _ in }
+    var macGestures = false {
+        didSet { if macGestures != oldValue { cancel() } }
+    }
 
     var enabled: Bool {
         get { pan.isEnabled }
@@ -72,7 +75,7 @@ final class TrackpadScroll: NSObject {
             route.finish(send: send)
             if gesture === pan, desktop != nil, view.traitCollection.userInterfaceIdiom == .pad {
                 let flags = modifiers()
-                if flags == .control { route = ScrollRoute(mode: .spaces) }
+                if flags == .control || (macGestures && flags.isEmpty) { route = ScrollRoute(mode: .spaces) }
                 if flags == .alternate { route = ScrollRoute(mode: .drag) }
             }
             if origin == nil { origin = gesture.location(in: view) }
@@ -83,7 +86,8 @@ final class TrackpadScroll: NSObject {
         // A short wheel notch can arrive entirely in the first callback.
         let delta = gesture.translation(in: view)
         gesture.setTranslation(.zero, in: view)
-        route.forward(delta: delta, cursor: origin, imageFrame: desktop?.frame, send: send)
+        route.forward(delta: delta, cursor: origin, imageFrame: desktop?.frame,
+                      ending: gesture.state == .ended, send: send)
         if gesture.state == .ended { cancel() }
     }
 }

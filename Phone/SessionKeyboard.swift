@@ -6,6 +6,8 @@ import UIKit
 struct SessionKeyboard: UIViewRepresentable {
     let enabled: Bool
     var optionShortcuts = true
+    var macGestures = false
+    var swapCommandOption = false
     let send: (RemoteEvent) -> Void
     let focusChanged: (Bool) -> Void
 
@@ -14,6 +16,8 @@ struct SessionKeyboard: UIViewRepresentable {
         view.send = send
         view.focusChanged = focusChanged
         view.optionShortcuts = optionShortcuts
+        view.macGestures = macGestures
+        view.swapCommandOption = swapCommandOption
         view.enabled = enabled
     }
 
@@ -28,6 +32,17 @@ final class KeyboardReceiver: UIView {
     var send: ((RemoteEvent) -> Void)?
     var focusChanged: ((Bool) -> Void)?
     var optionShortcuts = true
+    var macGestures = false {
+        didSet { if macGestures != oldValue { spotlight.cancel() } }
+    }
+    var swapCommandOption = false {
+        didSet {
+            if swapCommandOption != oldValue {
+                spotlight.cancel()
+                cancelRepeat()
+            }
+        }
+    }
     var enabled = false {
         didSet {
             if !enabled { releaseFocus() }
@@ -36,6 +51,7 @@ final class KeyboardReceiver: UIView {
     }
 
     private var held = Set<Int>()
+    private var spotlight = SpotlightTap()
     private var repeating: Int?
     private var repeatTask: Task<Void, Never>?
     private var ready = false
@@ -45,6 +61,7 @@ final class KeyboardReceiver: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        spotlight.cancel()
         let center = NotificationCenter.default
         center.removeObserver(self, name: UIWindow.didBecomeKeyNotification, object: nil)
         center.removeObserver(self, name: UIWindow.didResignKeyNotification, object: nil)
@@ -67,6 +84,7 @@ final class KeyboardReceiver: UIView {
     }
 
     @objc private func releaseFocus() {
+        spotlight.cancel()
         cancelRepeat()
         held.removeAll()
         if isFirstResponder { _ = resignFirstResponder() }
@@ -82,6 +100,7 @@ final class KeyboardReceiver: UIView {
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
+            spotlight.cancel()
             cancelRepeat()
             held.removeAll()
             reportFocus(false)
@@ -102,10 +121,14 @@ final class KeyboardReceiver: UIView {
     // Command-Space and Command-Tab before they reach any app responder.
     override var keyCommands: [UIKeyCommand]? {
         guard enabled else { return nil }
-        var commands = ["a", "c", "x", "v", "z", "s", "f", "w", "n", "t"].map {
-            keyCommand($0, .command)
+        var commands = [UIKeyCommand]()
+        let editing: [UIKeyModifierFlags] = swapCommandOption ? [.command, .alternate] : [.command]
+        for modifier in editing {
+            for input in ["a", "c", "x", "v", "z", "s", "f", "w", "n", "t"] {
+                commands.append(keyCommand(input, modifier))
+            }
+            commands.append(keyCommand("z", [modifier, .shift]))
         }
-        commands.append(keyCommand("z", [.command, .shift]))
         for modifier: UIKeyModifierFlags in [.command, .alternate] {
             commands.append(keyCommand(" ", modifier))
             commands.append(keyCommand("\t", modifier))
@@ -122,13 +145,29 @@ final class KeyboardReceiver: UIView {
     }
 
     @objc private func forwardShortcut(_ command: UIKeyCommand) {
+        spotlight.cancel()
         guard active, isFirstResponder, let input = command.input else { return }
         cancelRepeat()
         send?(HardwareStroke.shortcut(input, mods: Self.modifiers(command.modifierFlags),
-                                      optionShortcuts: optionShortcuts).event)
+                                      optionShortcuts: optionShortcuts, swapCommandOption: swapCommandOption).event)
+    }
+
+    private func trackCommand(_ presses: Set<UIPress>, event: UIPressesEvent?, down: Bool) {
+        guard macGestures, active, isFirstResponder, held.isEmpty, presses.count == 1,
+              let press = presses.first, let key = press.key,
+              event?.allPresses.contains(where: { $0 !== press && $0.phase != .ended && $0.phase != .cancelled }) != true else {
+            spotlight.cancel()
+            return
+        }
+        let flags = key.modifierFlags.union(event?.modifierFlags ?? [])
+        if let stroke = spotlight.press(usage: key.keyCode.rawValue, down: down, time: event?.timestamp ?? press.timestamp,
+                                        mods: Self.modifiers(flags), swapCommandOption: swapCommandOption) {
+            send?(stroke.event)
+        }
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        trackCommand(presses, event: event, down: true)
         var remaining = presses
         for press in presses.sorted(by: { $0.timestamp < $1.timestamp }) {
             guard active, isFirstResponder, let key = press.key else { continue }
@@ -136,7 +175,7 @@ final class KeyboardReceiver: UIView {
             let flags = key.modifierFlags.union(event?.modifierFlags ?? [])
             guard let stroke = HardwareStroke.translate(usage: code, characters: key.characters,
                 base: key.charactersIgnoringModifiers, mods: Self.modifiers(flags),
-                optionShortcuts: optionShortcuts) else {
+                optionShortcuts: optionShortcuts, swapCommandOption: swapCommandOption) else {
                 cancelRepeat()
                 continue
             }
@@ -163,11 +202,13 @@ final class KeyboardReceiver: UIView {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        trackCommand(presses, event: event, down: false)
         let remaining = finish(presses)
         if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        spotlight.cancel()
         cancelRepeat()
         let remaining = finish(presses)
         if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }

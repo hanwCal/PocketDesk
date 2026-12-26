@@ -60,6 +60,34 @@ import AppKit
         precondition(stroke(0x28)?.repeatable == false && stroke(0x2A, "", "", ["cmd"])?.repeatable == false)
         print("PASS hardware typing, shortcuts, layout changes, navigation, modifiers and repeat policy")
 
+        for (key, swapped) in [(0xE3, false), (0xE7, false), (0xE2, true), (0xE6, true)] {
+            var taps = SpotlightTap()
+            func tap(_ time: Double, duration: Double = 0.06) -> HardwareStroke? {
+                precondition(taps.press(usage: key, down: true, time: time,
+                    mods: [swapped ? "alt" : "cmd"], swapCommandOption: swapped) == nil)
+                return taps.press(usage: key, down: false, time: time + duration, swapCommandOption: swapped)
+            }
+            precondition(tap(0) == nil && tap(0.2) == .key("space", ["cmd"]))
+            precondition(tap(0.4) == nil)
+            taps.cancel()
+            precondition(tap(0.6) == nil && tap(1.2) == nil)
+            precondition(taps.press(usage: key, down: true, time: 1.3, swapCommandOption: swapped) == nil)
+            precondition(taps.press(usage: 0x06, down: true, time: 1.32, swapCommandOption: swapped) == nil)
+            precondition(taps.press(usage: key, down: false, time: 1.36, swapCommandOption: swapped) == nil)
+            precondition(tap(1.44) == nil && tap(1.6, duration: 0.5) == nil && tap(2.2) == nil)
+        }
+        precondition(HardwareStroke.shortcut(" ", mods: ["cmd"], optionShortcuts: true,
+            swapCommandOption: true) == .key("space", ["alt"]))
+        precondition(HardwareStroke.shortcut("\t", mods: ["alt","shift"], optionShortcuts: false,
+            swapCommandOption: true) == .key("tab", ["cmd","shift"]))
+        precondition(HardwareStroke.translate(usage: 0x50, characters: "", base: "", mods: ["alt","shift"],
+            swapCommandOption: true) == .key("left", ["cmd","shift"]))
+        precondition(HardwareStroke.translate(usage: 0x06, characters: "ç", base: "c", mods: ["alt"],
+            swapCommandOption: true) == .key("c", ["cmd"]))
+        precondition(HardwareStroke.translate(usage: 0x06, characters: "", base: "c", mods: ["cmd","alt"],
+            swapCommandOption: true) == .key("c", ["cmd","alt"]))
+        print("PASS double Command, long holds, interrupted taps, key swap and shortcut precedence")
+
         var bar = QuickBarPreferences(pinApps: true)
         precondition(bar.actions == [.display, .fit, .trackpad, .keyboard] && !bar.collapsed)
         precondition(QuickBarPreferences(rawValue: bar.rawValue) == bar)
@@ -128,6 +156,18 @@ import AppKit
         scroll(CGPoint(x: 2, y: -6), at: pointer, in: zoomed)
         scroll(CGPoint(x: 2, y: -11), at: pointer, in: zoomed)
         precondition(events.last?["type"] as? String == "scroll" && events.last?["dy"] as? CGFloat == -17)
+        scroll(CGPoint(x: 80, y: 1), at: pointer, in: zoomed)
+        precondition(events.last?["type"] as? String == "scroll") // No switch mid-scroll.
+        events.removeAll()
+        route = ScrollRoute(mode: .spaces)
+        scroll(CGPoint(x: 0.1, y: 1.25), at: pointer, in: zoomed)
+        route.forward(delta: .zero, cursor: pointer, imageFrame: zoomed, ending: true) { events.append($0) }
+        precondition(events.last?["dy"] as? CGFloat == 1.25)
+        events.removeAll()
+        route = ScrollRoute(mode: .spaces)
+        scroll(CGPoint(x: 26, y: 0.5), at: pointer, in: zoomed)
+        route.finish { events.append($0) }
+        precondition(events.isEmpty)
         events.removeAll()
         route = ScrollRoute(mode: .drag)
         scroll(CGPoint(x: 100, y: 120), at: .zero, in: zoomed)

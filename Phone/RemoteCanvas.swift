@@ -7,12 +7,13 @@ struct RemoteCanvas: UIViewRepresentable {
     let image: UIImage
     let control: Bool
     let reset: Int
+    var macGestures = false
     let send: (RemoteEvent) -> Void
 
     func makeUIView(context: Context) -> DesktopSurface { DesktopSurface() }
 
     func updateUIView(_ view: DesktopSurface, context: Context) {
-        view.update(image, control: control, reset: reset, send: send)
+        view.update(image, control: control, reset: reset, macGestures: macGestures, send: send)
     }
 }
 
@@ -72,10 +73,12 @@ final class DesktopSurface: UIView, UIGestureRecognizerDelegate {
 
     required init?(coder: NSCoder) { nil }
 
-    func update(_ image: UIImage, control: Bool, reset token: Int, send: @escaping (RemoteEvent) -> Void) {
+    func update(_ image: UIImage, control: Bool, reset token: Int, macGestures: Bool = false,
+                send: @escaping (RemoteEvent) -> Void) {
         if (controlling && !control) || reset != token { cancelInteraction() }
         handler = send
         controlling = control
+        hardwareScroll.macGestures = macGestures
         hardwareScroll.enabled = control
         if reset != token || image.size != screen.image?.size {
             reset = token
