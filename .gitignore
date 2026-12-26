@@ -1,0 +1,30 @@
+# Xcode, generated apps and local build products
+.build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserstate
+*.app/
+*.ipa
+*.xcarchive/
+*.dSYM/
+.DS_Store
+
+# Local signing, deployment and pairing files
+.private/
+.env
+.env.*
+*.local
+*.xcconfig
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.p12
+*.cer
+*.key
+*.pem
+*.keychain*
+pair.json
+Caddyfile
+*.log
+status.txt

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build/cache
+for f in bin/*; do
+    if [[ "$(head -1 "$f")" == "#!/bin/bash" ]]; then bash -n "$f"; fi
+done
+swiftc -warnings-as-errors -swift-version 5 -module-cache-path .build/cache -typecheck Host/*.swift Shared/*.swift
+swiftc -warnings-as-errors -swift-version 5 -module-cache-path .build/cache -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios26.0 -typecheck Shared/*.swift Phone/*.swift
+swiftc -swift-version 5 -module-cache-path .build/cache Tests/Checks.swift Host/Input.swift Host/SystemActions.swift Shared/Wire.swift -o .build/check
+.build/check

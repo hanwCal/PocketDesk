@@ -1,0 +1,25 @@
+#!/bin/bash
+# Pair on first install. Use --update for devices that already have the key.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+id="${1:?Pass the connected device UDID}"
+mode="${2:---pair}"
+[[ $# -le 2 && ( "$mode" = --pair || "$mode" = --update ) ]] || exit 2
+app=".build/Derived/Build/Products/Release-iphoneos/PocketDesk.app"
+pair="$HOME/Library/Application Support/PocketDesk/pair.json"
+codesign --verify --strict "$app"
+bundle="$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")"
+if [[ "$mode" = --pair && ! -s "$pair" ]]; then
+    echo "Install the Mac host first." >&2
+    exit 1
+fi
+if ! xcrun devicectl device info lockState --timeout 15 --device "$id" | grep -q 'passcodeRequired: false'; then
+    echo "Connect, trust and unlock the selected device, then retry." >&2
+    exit 1
+fi
+xcrun devicectl device install app --timeout 65 --device "$id" "$app"
+if [[ "$mode" = --pair ]]; then
+    xcrun devicectl device copy to --timeout 30 --device "$id" --domain-type appDataContainer \
+        --domain-identifier "$bundle" --source "$pair" --destination Documents/pair.json
+fi
+xcrun devicectl device process launch --timeout 30 --device "$id" --terminate-existing "$bundle" -- --connect

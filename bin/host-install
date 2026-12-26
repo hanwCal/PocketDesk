@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest="$HOME/Applications/PocketDesk Host.app"
+support="$HOME/Library/Application Support/PocketDesk"
+pair="$support/pair.json"
+built=".build/PocketDesk Host.app"
+codesign --verify --strict "$built"
+if [[ -e "$dest" && "$(plutil -extract CFBundleIdentifier raw -o - "$dest/Contents/Info.plist")" != 'org.pocketdesk.host' ]]; then
+    echo "An unrelated application already exists at the install path." >&2
+    exit 1
+fi
+umask 077
+mkdir -p "$HOME/Applications" "$support"
+chmod 700 "$support"
+if [[ ! -f "$pair" ]]; then
+    url="${1:?Supply your wss://hostname/pocketdesk/v1 endpoint on first install}"
+    if ! [[ "$url" =~ ^wss://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/pocketdesk/v1$ ]]; then
+        echo "Expected wss://hostname/pocketdesk/v1 with an optional port." >&2
+        exit 2
+    fi
+    key="$(openssl rand -base64 32)"
+    (set -C; printf '{"url":"%s","key":"%s"}\n' "$url" "$key" > "$pair")
+    unset key
+elif [[ -n "${1:-}" && "${1:-}" != "$(plutil -extract url raw -o - "$pair")" ]]; then
+    echo "The existing pairing uses a different endpoint. Follow the re-pairing instructions." >&2
+    exit 1
+fi
+chmod 600 "$pair"
+if [[ -e "$dest" ]]; then
+    pkill -u "$(id -u)" -f "^$dest/Contents/MacOS/PocketDeskHost( |$)" || true
+    sleep 0.5
+fi
+ditto "$built" "$dest"
+codesign --verify --strict "$dest"
+open -gj "$dest"

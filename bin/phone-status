@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+app=".build/Derived/Build/Products/Release-iphoneos/PocketDesk.app"
+bundle="$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")"
+status_dir=$(mktemp -d "$PWD/.build/device-status.XXXXXXXX")
+trap 'rm -f "$status_dir/status.txt"; rmdir "$status_dir"' EXIT
+xcrun devicectl device copy from -q --timeout 20 --device "${1:?Specify the device UDID}" --domain-type appDataContainer --domain-identifier "$bundle" --source Documents/status.txt --destination "$status_dir/status.txt"
+cat "$status_dir/status.txt"; echo
+cat "$HOME/Library/Application Support/PocketDesk/status.txt"; echo

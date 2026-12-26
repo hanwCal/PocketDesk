@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>org.pocketdesk.host</string>
+<key>CFBundleName</key><string>PocketDesk Host</string>
+<key>CFBundleExecutable</key><string>PocketDeskHost</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleIconFile</key><string>PocketDesk</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSUIElement</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>Play Mac audio on your paired device when you turn on sound.</string>
+<key>NSScreenCaptureUsageDescription</key><string>Share your selected display with the paired device while connected.</string>
+</dict></plist>

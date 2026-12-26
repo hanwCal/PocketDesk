@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+path=".build/DisplayProbe.app/Contents"
+mkdir -p "$path/MacOS"
+cat > "$path/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>org.pocketdesk.probe</string>
+<key>CFBundleName</key><string>DisplayProbe</string>
+<key>CFBundleExecutable</key><string>DisplayProbe</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+swiftc -swift-version 5 -module-cache-path .build/cache Tests/Displays.swift Shared/Wire.swift Host/Availability.swift -o "$path/MacOS/DisplayProbe"
+codesign -fs - .build/DisplayProbe.app

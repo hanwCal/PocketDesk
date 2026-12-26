@@ -1,0 +1,14 @@
+# Use the DNS name you control. Only forward the PocketDesk WebSocket.
+desk.example.com {
+	@session {
+		method GET
+		path /pocketdesk/v1
+		header Upgrade websocket
+	}
+	handle @session {
+		reverse_proxy 127.0.0.1:18894
+	}
+	handle {
+		respond 404
+	}
+}

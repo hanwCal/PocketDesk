@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${POCKETDESK_TEAM:?Set POCKETDESK_TEAM to your Apple development team ID}"
+: "${POCKETDESK_BUNDLE_ID:?Set POCKETDESK_BUNDLE_ID to a unique app identifier}"
+mkdir -p .build
+xcodegen generate
+xcodebuild -project PocketDesk.xcodeproj -scheme PocketDesk -configuration Release \
+    -destination "generic/platform=iOS" -derivedDataPath "$PWD/.build/Derived" \
+    "DEVELOPMENT_TEAM=$POCKETDESK_TEAM" "PRODUCT_BUNDLE_IDENTIFIER=$POCKETDESK_BUNDLE_ID" \
+    "$@" build >.build/phone-build.log 2>&1 || {
+    grep -Ei 'error:|failed|warning:' .build/phone-build.log | tail -40
+    exit 1
+}
+tail -4 .build/phone-build.log

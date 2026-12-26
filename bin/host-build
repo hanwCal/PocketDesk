@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=".build/PocketDesk Host.app"
+mkdir -p "$app/Contents/"{MacOS,Resources} .build/cache
+cp Host/Info.plist "$app/Contents/"
+if [[ -e .build/PocketDesk.icns ]]; then cp .build/PocketDesk.icns "$app/Contents/Resources/"; fi
+inputs=(Host/*.swift Shared/*.swift)
+swiftc -swift-version 5 -O -module-cache-path .build/cache "${inputs[@]}" -o "$app/Contents/MacOS/PocketDeskHost"
+codesign -fs "${MAC_SIGN_ID:-Apple Development}" --options runtime --timestamp=none "$app"
+codesign --verify --strict "$app"

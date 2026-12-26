@@ -1,0 +1,57 @@
+# PocketDesk
+
+Control your Mac from an iPhone or iPad. Slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
+
+[Set up PocketDesk](docs/setup.md) · [Touch controls](#touch-controls) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
+
+<p align="center">
+  <img src="docs/screenshots/ipad-session.png" alt="PocketDesk on iPad in landscape, with a poster editor above the app switcher and Mac keyboard" width="86%">
+</p>
+
+## From your phone
+
+| 1 · Connect | 2 · Work on your Mac | 3 · Control the system |
+| :---: | :---: | :---: |
+| ![Connect to the paired Studio Mac](docs/screenshots/iphone-home.png) | ![A Mac workspace with keyboard shortcuts, app icons and a pointer](docs/screenshots/iphone-session.png) | ![System Action menu with Lock Screen, Sleep Mac and audio controls](docs/screenshots/iphone-system.png) |
+| Tap **Connect** on the device you want to use. | Pick an app, zoom in or use the keyboard as a trackpad. | Open **… → System Action** to lock, sleep or change the volume. |
+
+*Screenshots show the native app in the iPhone and iPad simulators with a sample desktop and artwork.*
+
+### Touch controls
+
+| To do this | Gesture or control |
+| --- | --- |
+| Click, right-click or drag | Tap, tap with two fingers, or hold and move. |
+| Scroll or zoom | Slide two fingers to scroll. Pinch to zoom and pan the enlarged desktop. |
+| Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
+| Change monitors | Tap the numbered monitor button. PocketDesk remembers the last display that delivered a picture. |
+| Bring a window to this monitor | Tap a Dock icon or choose **Switch app**. Resizable windows fit around the menu bar and Dock. Use **Fit / Restore** to undo the move. |
+| Move to another device | Tap **Connect** on the other device. The previous session steps aside. Automatic retries leave the active session in control. |
+| Transfer a file | Choose **… → Transfer files**. The Mac uses `~/PocketDesk Transfers` and accepts files up to 20 MB. Existing names are protected. |
+
+The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
+
+## Get started
+
+PocketDesk is a self-hosted Swift project. Build the macOS menu bar host and sign the universal iOS app with your own Apple development team. The deployment targets are macOS 26 and iOS or iPadOS 26. The project was built with Xcode 27.3 and XcodeGen.
+
+1. [Set up a WebSocket endpoint](docs/setup.md#1-route-one-websocket-endpoint) on a relay you control.
+2. [Install the host](docs/setup.md#2-build-and-start-the-mac-host) and grant Screen Recording and Accessibility access.
+3. [Pair a device over USB](docs/setup.md#3-sign-install-and-pair-each-device) and open PocketDesk.
+
+## How it connects
+
+The Mac opens an outbound SSH tunnel to the relay. The mobile app connects over a secure WebSocket. [Shared/Wire.swift](Shared/Wire.swift) encrypts session messages between the paired device and Mac with CryptoKit. The relay handles TLS and can observe connection metadata and traffic size.
+
+The host generates a pairing key on first install. Paired devices share this key and store it in their device-only Keychain. Treat every paired device as trusted. The Mac's red **LIVE** menu lets you disconnect and pause access. If a device is lost, [replace the pairing key](docs/setup.md#pausing-changing-the-endpoint-and-revoking-access).
+
+## Development
+
+Run `bin/check` to type-check both targets and test window placement, action permissions and message handling. The [testing guide](docs/testing.md) covers live display switching, file transfers and handoff.
+
+| Directory | Contents |
+| --- | --- |
+| [Host](Host) | macOS menu bar app, screen and audio capture, input and window placement |
+| [Phone](Phone) | iPhone and iPad interface, playback, keyboard and gestures |
+| [Shared](Shared) | Pairing format and session messages |
+| [bin](bin) | Build, signing, pairing and launch agent scripts |
