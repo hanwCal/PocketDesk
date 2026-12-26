@@ -25,9 +25,11 @@ private final class Cap: UIButton {
 
 final class KeySurface: UIView {
     var send: (RemoteEvent) -> Void = { _ in }
+    private let hardwareScroll = TrackpadScroll()
     var pad = false {
         didSet {
             if oldValue != pad {
+                hardwareScroll.enabled = pad
                 modifiers.removeAll()
                 repeatTimer?.invalidate()
                 renderKeys()
@@ -62,6 +64,7 @@ final class KeySurface: UIView {
         padHint.text = "Slide to move • Tap to click\nTwo fingers to scroll or right-click"
         addSubview(padHint)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(swipe))
+        pan.allowedScrollTypesMask = []
         let right = UITapGestureRecognizer(target: self, action: #selector(rightClick))
         right.numberOfTouchesRequired = 2
         right.delaysTouchesEnded = true
@@ -75,6 +78,10 @@ final class KeySurface: UIView {
         hold.minimumPressDuration = 0.38
         hold.delegate = self
         [pan, right, left, double, hold].forEach(addGestureRecognizer)
+        hardwareScroll.install(on: self) { [weak self] event in
+            guard let self, self.pad else { return }
+            self.send(event)
+        }
         renderKeys()
     }
 

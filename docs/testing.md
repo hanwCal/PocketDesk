@@ -2,7 +2,7 @@
 
 ## Local checks
 
-Run `bin/check` from the project root on a Mac with Xcode installed. It checks shell syntax, type-checks the Mac and mobile targets, and exercises migration from a single pairing, isolated display preferences, renaming, forgetting, address collisions, key rotation, display geometry, command permissions, sleep confirmation and ordered messages with disposable keys. It does not start a remote session.
+Run `bin/check` from the project root on a Mac with Xcode installed. It checks shell syntax, type-checks the Mac and mobile targets, and exercises migration from a single pairing, isolated display preferences, renaming, forgetting, address collisions, key rotation, display geometry, quick bar settings and width constraints, hardware keystrokes, trackpad targeting and fractional deltas, command permissions, sleep confirmation and ordered messages with disposable keys. It does not start a remote session.
 
 To compile without a development team, use the following local build check. The client build is unsigned and the Mac build uses an ad hoc signature. For installation, rebuild using the [setup guide](setup.md).
 
@@ -48,3 +48,11 @@ For a manual check, open **… → Switch app** while the desktop is changing. T
 3. Open **… → Type or dictate**. Type locally and cancel. The Mac document should stay unchanged. Resume typing on the desktop without reconnecting.
 4. Switch displays, background the app or disconnect while holding an arrow. Repeats must stop. No keystrokes should reach the next desktop until a fresh key press.
 5. With the device connected, `bin/phone-status "$DEVICE_ID"` reports `keyboardReady=true` when the remote view has keyboard focus. This flag measures focus only. No key contents go into status reports.
+
+## iPad trackpad and quick bar
+
+1. Place two scrollable windows side by side. Hover over the second window with a trackpad and scroll vertically with two fingers, then horizontally in a wide document. Check that the hovered window scrolls without a click. Repeat after zooming. Scrolling over the black margins should leave the Mac alone.
+2. Switch to the touch pad and scroll over it with the trackpad. The Mac pointer should stay where it was. Check that a touch drag, two-finger tap, pinch and physical keyboard still work.
+3. Open **… → Customize Quick Bar**. Pin **Lock Screen**, remove **Fit window** and **Switch display**, and drag an action to the top. Verify the order and the remaining controls without activating Lock Screen. Open **…** to reach the hidden tools.
+4. Hide the touch keyboard and collapse the pinned apps with **‹**. Relaunch and connect. Check that the layout persisted, expand with **›**, then switch apps. Turn off **Pin app icons** and check that icons only appear with the touch keyboard.
+5. Pin enough actions to overflow in a narrow window. Scroll the actions and the icons independently. Remove every pinned action, hide Disconnect and use **… → Customize Quick Bar → Restore defaults**. Confirm the keyboard regains focus after dismissing the sheet.

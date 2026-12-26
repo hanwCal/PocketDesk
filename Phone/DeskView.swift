@@ -6,6 +6,9 @@ private let graphite = Color(red: 0.062, green: 0.071, blue: 0.09)
 
 struct DeskView: View {
     @ObservedObject var link: DeskLink
+    @AppStorage("quickBar") private var bar = QuickBarPreferences(pinApps: UIDevice.current.userInterfaceIdiom == .pad)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var customizing = false
     @State private var pad = false
     @State private var hideDeck: Bool?
     @State private var activeMenu: String?
@@ -46,6 +49,7 @@ struct DeskView: View {
                 confirmSleep = false
                 compose = false
                 guide = false
+                customizing = false
                 sound = false
                 files = false
                 curtain = false
@@ -64,8 +68,11 @@ struct DeskView: View {
         }
         // The editor can still own first responder after its binding goes
         // false. Wait for UIKit to finish dismissal before reclaiming focus.
-        .onChange(of: compose || files || guide) { _, presented in
+        .onChange(of: compose || files || guide || customizing) { _, presented in
             if presented { dismissingSheet = true }
+        }
+        .sheet(isPresented: $customizing, onDismiss: { dismissingSheet = false }) {
+            QuickBarEditor(bar: $bar)
         }
         .sheet(isPresented: $compose, onDismiss: { dismissingSheet = false }) {
             TextEntry { text in link.send(["type":"text","text":text]) }
@@ -77,7 +84,7 @@ struct DeskView: View {
     private var sessionKeyboard: some View {
         let session = link.sessionID
         let enabled = lifecycle == .active && link.canControl && !link.switching && !link.needsPermission
-            && activeMenu == nil && !compose && !files && !guide && !dismissingSheet && !confirmSleep
+            && activeMenu == nil && !compose && !files && !guide && !customizing && !dismissingSheet && !confirmSleep
         return SessionKeyboard(enabled: enabled, send: { event in
             guard link.sessionID == session, link.phase == "online" else { return }
             link.send(event)
@@ -167,8 +174,13 @@ struct DeskView: View {
 
     private func deck(_ hidden: Binding<Bool>, height: CGFloat) -> some View {
         VStack(spacing: 0) {
-            controls(hidden)
-            if height >= 254 { dock.disabled(link.switching) }
+            controls(hidden, separateRow: height >= 254)
+            if height >= 254 && !bar.pinApps && !bar.collapsed && !link.apps.isEmpty && !link.practicing {
+                HStack(spacing: 0) {
+                    appHandle
+                    appIcons
+                }.padding(.horizontal, 6)
+            }
             TouchDeck(pad: pad, send: link.send)
                 .allowsHitTesting(!link.switching)
                 .disabled(link.switching)
@@ -176,7 +188,7 @@ struct DeskView: View {
         }
     }
 
-    private var dock: some View {
+    private var appIcons: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 2) {
                 ForEach(link.apps) { app in
@@ -193,18 +205,16 @@ struct DeskView: View {
                     .accessibilityLabel(app.name)
                     .accessibilityAddTraits(app.active ? .isSelected : [])
                 }
-                if link.apps.isEmpty {
-                    Text(link.practicing ? "Practice only • Slide to move, tap to type" : "Slide on keys to move the pointer").font(.footnote).foregroundStyle(.secondary)
-                }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 4)
         }
-        .frame(height: 48).scrollIndicators(.hidden).clipped()
+        .frame(height: 44).scrollIndicators(.hidden).clipped()
+        .disabled(link.switching)
     }
 
     private func tool(_ icon: String, _ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action:action) {
-            Image(systemName:icon).frame(width:43,height:44)
+            Image(systemName:icon).frame(width:44,height:44)
                 .foregroundStyle(selected ? glow : Color.white)
         }
         .accessibilityLabel(title)
@@ -253,29 +263,83 @@ struct DeskView: View {
         return items
     }
 
-    private func systemItems() -> [UIMenuElement] {
-        let choices = [
-            ("lock","Lock Screen","lock"),
-            ("sleep","Sleep Mac","moon"),
-            ("missionControl","Mission Control","rectangle.3.group"),
-            ("showDesktop","Show Desktop","macwindow"),
-            ("mute","Toggle Mute","speaker.slash"),
-            ("volumeDown","Volume Down","speaker.minus"),
-            ("volumeUp","Volume Up","speaker.plus")
-        ]
-        return choices.compactMap { id, label, symbol -> UIMenuElement? in
-            guard link.systemActions.contains(id) else { return nil }
-            let item = action(label,symbol) {
-                guard link.canControl, !link.practicing, !link.switching else { return }
-                if id == "sleep" { confirmSleep = true }
-                else { link.send(["type":"system","action":id]) }
-            }
-            if id == "volumeUp" || id == "volumeDown" { item.attributes.insert(.keepsMenuPresented) }
-            return item
+    private func canShow(_ item: QuickAction) -> Bool {
+        let desktop = !link.practicing && !link.needsPermission
+        switch item {
+        case .display: return desktop && link.monitors.count > 1
+        case .keyboard, .trackpad: return link.canControl
+        case .files, .resetZoom: return true
+        case .audio: return desktop
+        default:
+            guard desktop, link.canControl else { return false }
+            return !QuickAction.system.contains(item) || link.systemActions.contains(item.rawValue)
         }
     }
 
-    private func sessionItems() -> [UIMenuElement] {
+    private func runSystem(_ item: QuickAction) {
+        guard link.phase == "online", !link.switching, link.canControl, !link.practicing,
+              link.systemActions.contains(item.rawValue) else { return }
+        if item == .sleep { confirmSleep = true }
+        else { link.send(["type":"system", "action":item.rawValue]) }
+    }
+
+    private func systemItems() -> [UIMenuElement] {
+        QuickAction.system.filter(canShow).map { item in
+            let command = action(item.label.title, item.label.symbol) { runSystem(item) }
+            if item == .volumeUp || item == .volumeDown { command.attributes.insert(.keepsMenuPresented) }
+            return command
+        }
+    }
+
+    private func toggleAudio() {
+        sound.toggle()
+        link.send(["type":"audio","enabled":sound])
+    }
+
+    private func toggleCover() {
+        guard !link.switching, link.canControl else { return }
+        curtain.toggle()
+        link.send(["type":"cover","enabled":curtain])
+    }
+
+    private func perform(_ item: QuickAction, hidden: Binding<Bool>) {
+        guard link.phase == "online", canShow(item), !link.switching else { return }
+        switch item {
+        case .display: break // Presented by the numbered display picker.
+        case .fit:
+            reset += 1
+            link.send(["type":"fit"])
+        case .keyboard:
+            hidden.wrappedValue = pad ? false : !hidden.wrappedValue
+            pad = false
+        case .trackpad:
+            pad = !pad
+            hidden.wrappedValue = false
+        case .compose: compose = true
+        case .files: files = true
+        case .audio: toggleAudio()
+        case .cover: toggleCover()
+        case .resetZoom: reset += 1
+        case .spotlight: link.send(["type":"key", "key":"space", "mods":["cmd"]])
+        case .copy: link.send(["type":"key", "key":"c", "mods":["cmd"]])
+        case .paste: link.send(["type":"key", "key":"v", "mods":["cmd"]])
+        case .undo: link.send(["type":"key", "key":"z", "mods":["cmd"]])
+        default: runSystem(item)
+        }
+    }
+
+    private func details(_ item: QuickAction, hidden: Bool) -> (title: String, symbol: String) {
+        switch item {
+        case .fit: return ("Fit or restore active window", item.label.symbol)
+        case .keyboard:
+            return hidden || pad ? ("Show keyboard", "keyboard") : ("Hide keyboard", "keyboard.chevron.compact.down")
+        case .audio where sound: return ("Mute Mac audio", "speaker.slash")
+        case .cover where curtain: return ("Show Mac display", "eye")
+        default: return item.label
+        }
+    }
+
+    private func sessionItems(_ hidden: Binding<Bool>) -> [UIMenuElement] {
         let desktop = !link.practicing && !link.needsPermission
         var navigation: [UIMenuElement] = []
         var editing: [UIMenuElement] = []
@@ -320,19 +384,20 @@ struct DeskView: View {
                     link.send(["type":"key","key":key,"mods":key == "escape" ? ["cmd","alt"] : ["cmd"]])
                 }
             }))
-            settings.append(action(curtain ? "Show Mac display" : "Cover Mac display",curtain ? "eye" : "eye.slash") {
-                guard !link.switching else { return }
-                curtain.toggle()
-                link.send(["type":"cover","enabled":curtain])
-            })
+            settings.append(action(curtain ? "Show Mac display" : "Cover Mac display",curtain ? "eye" : "eye.slash") { toggleCover() })
         }
         editing.append(action("Transfer files","folder") { files = true })
         if desktop {
-            settings.append(action(sound ? "Mute Mac audio" : "Listen to Mac",sound ? "speaker.slash" : "speaker.wave.2") {
-                sound.toggle()
-                link.send(["type":"audio","enabled":sound])
+            settings.append(action(sound ? "Mute Mac audio" : "Listen to Mac",sound ? "speaker.slash" : "speaker.wave.2") { toggleAudio() })
+        }
+        let hiddenTools = [QuickAction.fit, .trackpad, .keyboard].filter { !bar.actions.contains($0) && canShow($0) }
+        for item in hiddenTools {
+            let label = details(item, hidden: hidden.wrappedValue)
+            settings.append(action(label.title, label.symbol, enabled: !link.switching) {
+                perform(item, hidden: hidden)
             })
         }
+        navigation.append(action("Customize Quick Bar", "slider.horizontal.3") { customizing = true })
         settings.append(action("Reset zoom","arrow.down.right.and.arrow.up.left") { reset += 1 })
         settings.append(action("Controls & gestures","questionmark.circle") { guide = true })
         let exit = action("Disconnect","power") { link.disconnect() }
@@ -345,15 +410,19 @@ struct DeskView: View {
         }
     }
 
-    @ViewBuilder private var appSwitcher: some View {
+    @ViewBuilder private func appSwitcher(compact: Bool) -> some View {
         let available = link.canControl && !link.practicing && !link.apps.isEmpty
         let name = link.practicing ? "Practice" : link.needsPermission ? "Connected" :
             link.canControl ? (link.apps.first(where: { $0.active })?.name ?? link.hostName) : "View only"
         let status = HStack(spacing: 5) {
             Circle().fill(link.canControl ? glow : .orange).frame(width: 7, height: 7)
-            Text(name).font(.footnote.weight(.semibold)).lineLimit(1)
-            if available {
-                Image(systemName:"chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+            if compact {
+                Image(systemName:"square.grid.2x2").font(.body)
+            } else {
+                Text(name).font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                if available {
+                    Image(systemName:"chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth:.infinity, minHeight:44, alignment:.leading)
@@ -398,44 +467,92 @@ struct DeskView: View {
         }
     }
 
-    private func controls(_ hidden: Binding<Bool>) -> some View {
-        HStack(spacing: 0) {
-            Button { link.disconnect() } label: {
-                Image(systemName:"power").fontWeight(.bold)
-                    .foregroundStyle(Color(red:1, green:0.49, blue:0.47))
-                    .frame(width:44, height:44)
-            }.accessibilityLabel("Disconnect")
-            appSwitcher
-            if !link.practicing && !link.needsPermission && link.monitors.count > 1 {
-                displaySwitcher
-            }
-            if link.canControl {
-                if link.practicing {
-                    Button(link.desktopReady ? "Open Mac" : "Setup") { link.connect() }
-                        .font(.footnote.bold()).padding(.horizontal,4)
+    private func controls(_ hidden: Binding<Bool>, separateRow: Bool = false) -> some View {
+        let items = bar.actions.filter(canShow)
+        let icons = link.canControl && !link.practicing && !link.apps.isEmpty
+        let inline = bar.pinApps && icons && !bar.collapsed
+        let handle = icons && (bar.pinApps || (separateRow && bar.collapsed))
+        return GeometryReader { geometry in
+            let sizes = QuickBarWidths(width: geometry.size.width, preferences: bar,
+                                       count: items.count + (link.practicing ? 1 : 0),
+                                       inline: inline, handle: handle)
+            HStack(spacing: 0) {
+                if bar.showDisconnect {
+                    Button { link.disconnect() } label: {
+                        Image(systemName:"power").fontWeight(.bold)
+                            .foregroundStyle(Color(red:1, green:0.49, blue:0.47))
+                            .frame(width:44, height:44)
+                    }.accessibilityLabel("Disconnect")
+                }
+                if sizes.title > 0 {
+                    appSwitcher(compact: sizes.title < 80)
+                        .frame(width: sizes.title)
+                }
+                if handle { appHandle }
+                if inline {
+                    appIcons
+                        .frame(maxWidth: .infinity)
+                        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 13))
                 } else {
-                    tool("arrow.up.left.and.arrow.down.right", "Fit or restore active window") {
-                        reset += 1
-                        link.send(["type":"fit"])
-                    }.disabled(link.switching)
+                    Spacer(minLength: 0)
                 }
-                if !hidden.wrappedValue {
-                    tool("rectangle.and.hand.point.up.left", "Trackpad", selected: pad) { pad.toggle() }
+                if sizes.actions > 0 {
+                    if sizes.scrollActions {
+                        ScrollView(.horizontal) { pinnedButtons(items, hidden: hidden) }
+                            .scrollIndicators(.hidden)
+                            .frame(width: sizes.actions)
+                    } else {
+                        pinnedButtons(items, hidden: hidden)
+                    }
                 }
-                tool(hidden.wrappedValue || pad ? "keyboard" : "keyboard.chevron.compact.down",
-                     hidden.wrappedValue || pad ? "Show keyboard" : "Hide keyboard") {
-                    if pad {
-                        pad = false
-                        hidden.wrappedValue = false
-                    } else { hidden.wrappedValue.toggle() }
+                Image(systemName:"ellipsis.circle").frame(width:44,height:44).foregroundStyle(.white)
+                    .accessibilityHidden(true)
+                    .overlay {
+                        SessionMenu(activeMenu: $activeMenu, title:"Session options") { sessionItems(hidden) }
+                    }
+            }
+            .font(.system(size:18,weight:.medium))
+            .padding(.horizontal, 6)
+            .frame(height: 48)
+        }
+        .frame(height: 48)
+    }
+
+    private var appHandle: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                bar.collapsed.toggle()
+            }
+        } label: {
+            Image(systemName: bar.collapsed ? "chevron.right" : "chevron.left")
+                .font(.system(size: 13, weight: .bold))
+                .frame(width: 26, height: 30)
+                .background(glow.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(bar.collapsed ? "Expand app icons" : "Collapse app icons")
+    }
+
+    private func pinnedButtons(_ items: [QuickAction], hidden: Binding<Bool>) -> some View {
+        HStack(spacing: 0) {
+            if link.practicing {
+                Button { link.connect() } label: {
+                    Image(systemName: "desktopcomputer").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(link.desktopReady ? "Open Mac" : "Setup")
+            }
+            ForEach(items) { item in
+                if item == .display {
+                    displaySwitcher
+                } else {
+                    let label = details(item, hidden: hidden.wrappedValue)
+                    let selected = item == .trackpad && pad || item == .audio && sound || item == .cover && curtain
+                    tool(label.symbol, label.title, selected: selected) { perform(item, hidden: hidden) }
+                        .disabled(link.switching)
                 }
             }
-            Image(systemName:"ellipsis.circle").frame(width:44,height:44).foregroundStyle(.white)
-                .accessibilityHidden(true)
-                .overlay { SessionMenu(activeMenu: $activeMenu, title:"Session options",items:sessionItems) }
         }
-        .font(.system(size:18,weight:.medium)).padding(.horizontal, 6)
-        .frame(height: 46)
     }
 
     private var guideView: some View {
@@ -449,15 +566,17 @@ struct DeskView: View {
                     Label("Pinch to zoom. Pan with one finger while zoomed.",systemImage:"plus.magnifyingglass")
                 }
                 Section("Keyboard & trackpad") {
+                    Label("Point at a Mac window and scroll with two fingers on the trackpad. Swipe sideways to scroll horizontally.", systemImage:"hand.draw")
                     Label("Click a text field on the Mac and type on your physical keyboard. You can hide the touch keyboard and keep typing.", systemImage:"keyboard.fill")
                     Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")
                 }
                 Section("Session") {
+                    Label("Open Customize Quick Bar from the session menu to choose buttons and pin app icons. Tap the chevron to collapse or expand the icons.", systemImage:"slider.horizontal.3")
                     Label("Use the arrows to fit or restore the active Mac window. Open the menu for audio, shortcuts and text entry.", systemImage:"ellipsis.circle")
                     Label("System Action lets you lock your Mac or put it to sleep. Both actions end the session.",systemImage:"lock")
-                    Label("Use the red power button to end the connection.", systemImage:"power")
+                    Label("Use Disconnect in the session menu or the red power button to end the connection.", systemImage:"power")
                 }
                 Section("If your Mac goes to sleep") {
                     Label("Keep your Mac online and plugged in with the lid open. The screen can turn off while your Mac stays awake.", systemImage:"powerplug")

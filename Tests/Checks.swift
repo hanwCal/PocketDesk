@@ -43,6 +43,57 @@ import AppKit
         precondition(stroke(0x28)?.repeatable == false && stroke(0x2A, "", "", ["cmd"])?.repeatable == false)
         print("PASS hardware typing, shortcuts, layout changes, navigation, modifiers and repeat policy")
 
+        var bar = QuickBarPreferences(pinApps: true)
+        precondition(bar.actions == [.display, .fit, .trackpad, .keyboard] && !bar.collapsed)
+        precondition(QuickBarPreferences(rawValue: bar.rawValue) == bar)
+        bar.actions = [.lock, .keyboard, .trackpad]
+        bar.collapsed = true
+        bar.showDisconnect = false
+        bar.showCurrentApp = false
+        precondition(QuickBarPreferences(rawValue: bar.rawValue + ",lock,unknown") == bar)
+        bar.actions = []
+        bar.pinApps = false
+        precondition(QuickBarPreferences(rawValue: bar.rawValue) == bar)
+        precondition(QuickBarPreferences(rawValue: "v1,true,wrong,true,true") == nil)
+        precondition(QuickAction.system.map(\.rawValue) == SystemActions.supported)
+        for width: CGFloat in [280, 320, 375, 507, 768, 1024, 1366] {
+            for count in [0, 1, 4, QuickAction.allCases.count] {
+                for inline in [true, false] {
+                    let prefs = QuickBarPreferences(pinApps: inline)
+                    let sizes = QuickBarWidths(width: width, preferences: prefs, count: count,
+                                               inline: inline, handle: true)
+                    let free = width - 12 - 3 * 44 - sizes.title - sizes.actions
+                    precondition(free >= (inline ? 44 : 0))
+                    precondition(sizes.actions >= (count > 0 ? 44 : 0))
+                    precondition(sizes.scrollActions == (sizes.actions < CGFloat(count) * 44))
+                }
+            }
+        }
+        print("PASS quick bar preferences, empty and reordered buttons, app space and action overflow")
+
+        var route = ScrollRoute()
+        var events: [RemoteEvent] = []
+        let zoomed = CGRect(x: -200, y: 40, width: 1200, height: 600)
+        let pointer = CGPoint(x: 100, y: 340)
+        func scroll(_ delta: CGPoint, at cursor: CGPoint, in frame: CGRect?) {
+            route.forward(delta: delta, cursor: cursor, imageFrame: frame) { events.append($0) }
+        }
+        scroll(.zero, at: pointer, in: zoomed)
+        scroll(CGPoint(x: CGFloat.nan, y: 2), at: pointer, in: zoomed)
+        scroll(CGPoint(x: 1, y: 2), at: .zero, in: zoomed) // Letterbox
+        precondition(events.isEmpty)
+        scroll(CGPoint(x: -0.75, y: 1.25), at: pointer, in: zoomed)
+        scroll(CGPoint(x: 2, y: 0), at: pointer, in: zoomed)
+        scroll(CGPoint(x: 0, y: -5), at: CGPoint(x: 400, y: 340), in: zoomed)
+        precondition(events.compactMap { $0["type"] as? String } == ["point","scroll","scroll","point","scroll"])
+        precondition(events[0]["x"] as? CGFloat == 0.25 && events[0]["y"] as? CGFloat == 0.5)
+        precondition(events[1]["dx"] as? CGFloat == -0.75 && events[1]["dy"] as? CGFloat == 1.25)
+        precondition(events[3]["x"] as? CGFloat == 0.5)
+        events.removeAll()
+        scroll(CGPoint(x: 0, y: -1), at: pointer, in: nil)
+        precondition(events.count == 1 && events[0]["type"] as? String == "scroll")
+        print("PASS trackpad scroll targeting, zoom, letterbox, fractional axes and relative mode")
+
         // Policy only. Don't invoke a system command during verification.
         for action in SystemActions.supported {
             var request:[String:Any] = ["action":action,"stream":"current"]

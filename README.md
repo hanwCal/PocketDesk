@@ -2,7 +2,7 @@
 
 Control your Macs from an iPhone or iPad. Slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
 
-[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Touch controls](#touch-controls) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
+[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Touch controls](#touch-controls) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 <p align="center">
   <img src="docs/screenshots/ipad-session.png" alt="PocketDesk on iPad in landscape, with a poster editor above the app switcher and Mac keyboard" width="86%">
@@ -23,6 +23,7 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | --- | --- |
 | Click, right-click or drag | Tap, tap with two fingers, or hold and move. |
 | Scroll or zoom | Slide two fingers to scroll. Pinch to zoom and pan the enlarged desktop. |
+| Scroll with a trackpad | Point at a Mac window and slide two fingers up, down or sideways. Over the touch pad, scrolling uses the current Mac pointer. |
 | Type with a Magic Keyboard | Click a text field on the Mac, then type. You can hide the touch keyboard. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
 | Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
 | Switch to a different Mac | Open **… → Switch Mac** and choose a saved computer. The current session ends before the new one starts. |
@@ -34,6 +35,18 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 Physical keyboard input goes to the selected Mac while you control its desktop. Menus and **Type or dictate** use the keyboard locally. For shortcuts reserved by iPadOS, use **… → Shortcuts**. If the Mac has multiple monitors, click the window on the selected display before typing.
 
 The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
+
+### Customize the quick bar
+
+During a session, open **… → Customize Quick Bar**. Tap **+** beside **Lock Screen** to pin it. Tap **−** beside **Fit window** or **Switch display** to hide it. Drag the handles to reorder your buttons. Swipe along the buttons if they extend beyond the available width.
+
+| Choose your buttons | Switch apps with the keyboard hidden |
+| :---: | :---: |
+| ![Quick Bar editor with toggles, remove buttons and drag handles](docs/screenshots/ipad-editor.png) | ![App icons pinned beside a Lock Screen shortcut on iPad](docs/screenshots/ipad-customized.png) |
+
+**Pin app icons** starts on for iPad and off for iPhone. Tap **‹** to collapse the app strip and **›** to expand it. Turn pinning off to show the strip in a separate row with the touch keyboard. Each device remembers your layout, including whether you collapsed the icons.
+
+The **…** menu stays available even if you hide every button. Use it to disconnect or go back to **Customize Quick Bar → Restore defaults**. Pinning a button in the editor is safe. Tapping **Lock Screen** on the quick bar immediately locks the Mac and ends the session.
 
 ## Get started
 
@@ -57,7 +70,7 @@ Each host generates its own pairing key on first install. Devices paired to that
 
 ## Development
 
-Run `bin/check` to type-check both targets and test pairing migration, window placement, action permissions and message handling. The [testing guide](docs/testing.md) covers live display switching, file transfers and handoff.
+Run `bin/check` to type-check both targets and test pairing migration, window placement, quick bar layout, keyboard and scroll events, action permissions and message handling. The [testing guide](docs/testing.md) covers live display switching, file transfers and handoff.
 
 | Directory | Contents |
 | --- | --- |

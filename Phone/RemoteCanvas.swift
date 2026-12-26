@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-typealias RemoteEvent = [String: Any]
-
 /// Keep the rendered frame and touch transform together. Resizing or rotating resets
 /// the zoom so the host's full desktop always remains reachable.
 struct RemoteCanvas: UIViewRepresentable {
@@ -20,6 +18,7 @@ struct RemoteCanvas: UIViewRepresentable {
 
 final class DesktopSurface: UIView {
     private let screen = UIImageView()
+    private let hardwareScroll = TrackpadScroll()
     private var previousSize = CGSize.zero
     private var zoom: CGFloat = 1
     private var offset = CGPoint.zero
@@ -38,10 +37,12 @@ final class DesktopSurface: UIView {
         accessibilityHint = "Tap to click, tap with two fingers to right-click. Pinch to zoom. Hold and move to drag."
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(magnify))
         let pan = UIPanGestureRecognizer(target: self, action: #selector(movePointer))
+        pan.allowedScrollTypesMask = []
         let drag = UILongPressGestureRecognizer(target: self, action: #selector(hold))
         drag.minimumPressDuration = 0.36
         pan.maximumNumberOfTouches = 1
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scroll))
+        scroll.allowedScrollTypesMask = []
         scroll.minimumNumberOfTouches = 2
         let single = UITapGestureRecognizer(target: self, action: #selector(tap))
         let double = UITapGestureRecognizer(target: self, action: #selector(tap))
@@ -50,6 +51,10 @@ final class DesktopSurface: UIView {
         let right = UITapGestureRecognizer(target: self, action: #selector(tap))
         right.numberOfTouchesRequired = 2
         [pinch, pan, drag, scroll, single, double, right].forEach(addGestureRecognizer)
+        hardwareScroll.install(on: self, desktop: screen) { [weak self] event in
+            guard let self, self.controlling, !self.dragging else { return }
+            self.handler(event)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -57,12 +62,21 @@ final class DesktopSurface: UIView {
     func update(_ image: UIImage, control: Bool, reset token: Int, send: @escaping (RemoteEvent) -> Void) {
         handler = send
         controlling = control
+        hardwareScroll.enabled = control
         if reset != token || image.size != screen.image?.size {
             reset = token
             fit()
         }
         screen.image = image
         if screen.frame.isEmpty { setNeedsLayout() }
+    }
+
+    // A scroll hit test uses the actual pointer. By the first pan callback
+    // the gesture location already includes some of the scroll movement.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        if event?.type == .scroll, target != nil { hardwareScroll.origin = point }
+        return target
     }
 
     private func fit() {
