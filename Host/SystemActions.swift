@@ -9,7 +9,7 @@ import IOKit.pwr_mgt
 /// No filenames, key codes, process names or command arguments come from the phone.
 @MainActor
 final class SystemActions {
-    static let supported = ["lock","sleep","missionControl","showDesktop","mute","volumeDown","volumeUp"]
+    static let supported = ["lock","sleep","missionControl","showDesktop","spaceLeft","spaceRight","mute","volumeDown","volumeUp"]
 
     /// The client sends an explicit second confirmation only for Sleep.
     static func allowed(_ event: [String:Any], currentStream: String, canControl: Bool) -> String? {
@@ -37,6 +37,10 @@ final class SystemActions {
         case "missionControl":
             shortcut(kVK_UpArrow, flags:[.maskControl,.maskSecondaryFn,.maskNumericPad],
                      name:"Mission Control", completion)
+        case "spaceLeft", "spaceRight":
+            let left = action == "spaceLeft"
+            shortcut(left ? kVK_LeftArrow : kVK_RightArrow, flags:[.maskControl,.maskSecondaryFn,.maskNumericPad],
+                     name:left ? "Move left a space" : "Move right a space", completion)
         case "showDesktop":
             shortcut(kVK_F11, flags:[.maskSecondaryFn], name:"Show Desktop", completion)
         default:

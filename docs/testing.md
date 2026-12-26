@@ -51,6 +51,13 @@ For a manual check, open **… → Switch app** while the desktop is changing. T
 6. With a window focused on the selected display, press **⌥ Space** once. Verify that Mac Spotlight opens once. Dismiss it with Escape. Try **⌥ Tab** and **⇧ ⌥ Tab**. Check that the remote Mac changes apps and the iPad stays in PocketDesk.
 7. Disable **… → Shortcuts → Use Option shortcuts**, reconnect and verify the setting persists. Confirm that Option-Space and Option-Tab now send Option to the Mac. Re-enable it, open **Type or dictate** and verify its keys stay local. Check plain Space and Option-Left in both modes.
 
+## Magic Keyboard on iPad
+
+1. Connect with a physical keyboard attached. The quick bar should show **Show keyboard**. Check `physicalKeyboard=true`, `touchKeysHidden=true` and `keyboardReady=true` with `bin/phone-status`. Tap the keyboard button to show the keys, then rotate. The keys should stay visible. Tap again to hide them.
+2. While attached, open and close the touch pad. The keyboard should stay hidden. Tap **Keyboard** from the touch pad to bring up the keys. Detach and reconnect the hardware and check that the layout resets each time.
+3. On a disposable document, click and immediately drag to select text, then try holding **Option** and sliding two fingers without clicking. Check for a single release at lift-off, cancellation, rotation or disconnection. Try the same over a black margin. It should leave the pointer alone.
+4. On a Mac with two desktops and standard Mission Control keyboard shortcuts, hold **Control** while swiping horizontally with two fingers. Each swipe should switch a single desktop. Try the opposite direction, then verify vertical scrolling, unmodified horizontal scrolling, and the **Previous desktop** and **Next desktop** actions.
+
 ## iPad trackpad and quick bar
 
 1. Place two scrollable windows side by side. Hover over the second window with a trackpad and scroll vertically with two fingers, then horizontally in a wide document. Check that the hovered window scrolls without a click. Repeat after zooming. Scrolling over the black margins should leave the Mac alone.

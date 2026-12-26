@@ -16,7 +16,7 @@ struct RemoteCanvas: UIViewRepresentable {
     }
 }
 
-final class DesktopSurface: UIView {
+final class DesktopSurface: UIView, UIGestureRecognizerDelegate {
     private let screen = UIImageView()
     private let hardwareScroll = TrackpadScroll()
     private var previousSize = CGSize.zero
@@ -24,6 +24,7 @@ final class DesktopSurface: UIView {
     private var offset = CGPoint.zero
     private var reset = 0
     private var dragging = false
+    private var pressOrigin: CGPoint?
     private var controlling = false
     private var handler: (RemoteEvent) -> Void = { _ in }
 
@@ -39,8 +40,15 @@ final class DesktopSurface: UIView {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(movePointer))
         pan.allowedScrollTypesMask = []
         let drag = UILongPressGestureRecognizer(target: self, action: #selector(hold))
+        let direct = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        pan.allowedTouchTypes = direct
+        drag.allowedTouchTypes = direct
         drag.minimumPressDuration = 0.36
         pan.maximumNumberOfTouches = 1
+        let pointerDrag = UIPanGestureRecognizer(target: self, action: #selector(clickDrag))
+        pointerDrag.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        pointerDrag.allowedScrollTypesMask = []
+        pointerDrag.delegate = self
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scroll))
         scroll.allowedScrollTypesMask = []
         scroll.minimumNumberOfTouches = 2
@@ -50,16 +58,22 @@ final class DesktopSurface: UIView {
         single.require(toFail: double)
         let right = UITapGestureRecognizer(target: self, action: #selector(tap))
         right.numberOfTouchesRequired = 2
-        [pinch, pan, drag, scroll, single, double, right].forEach(addGestureRecognizer)
+        let secondary = UITapGestureRecognizer(target: self, action: #selector(tap))
+        secondary.allowedTouchTypes = pointerDrag.allowedTouchTypes
+        secondary.buttonMaskRequired = .secondary
+        [pinch, pan, drag, pointerDrag, scroll, single, double, right, secondary].forEach(addGestureRecognizer)
         hardwareScroll.install(on: self, desktop: screen) { [weak self] event in
             guard let self, self.controlling, !self.dragging else { return }
             self.handler(event)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(cancelInteraction),
+            name: UIApplication.willResignActiveNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
 
     func update(_ image: UIImage, control: Bool, reset token: Int, send: @escaping (RemoteEvent) -> Void) {
+        if (controlling && !control) || reset != token { cancelInteraction() }
         handler = send
         controlling = control
         hardwareScroll.enabled = control
@@ -75,7 +89,9 @@ final class DesktopSurface: UIView {
     // the gesture location already includes some of the scroll movement.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let target = super.hitTest(point, with: event)
-        if event?.type == .scroll, target != nil { hardwareScroll.origin = point }
+        if let event, event.type == .scroll, target != nil {
+            hardwareScroll.target(point, modifiers: event.modifierFlags)
+        }
         return target
     }
 
@@ -88,6 +104,7 @@ final class DesktopSurface: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if bounds.size != previousSize {
+            cancelInteraction()
             previousSize = bounds.size
             zoom = 1
             offset = .zero
@@ -143,14 +160,16 @@ final class DesktopSurface: UIView {
     }
 
     @objc private func tap(_ g: UITapGestureRecognizer) {
+        guard !hardwareScroll.dragging, !dragging else { return }
         guard point(g) else { return }
-        handler(["type":"click", "button": g.numberOfTouchesRequired == 2 ? "right" : "left", "count":g.numberOfTapsRequired])
+        let right = g.numberOfTouchesRequired == 2 || g.buttonMaskRequired == .secondary
+        handler(["type":"click", "button":right ? "right" : "left", "count":g.numberOfTapsRequired])
     }
 
     @objc private func hold(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began:
-            guard point(g) else { return }
+            guard !hardwareScroll.dragging, point(g) else { return }
             dragging = true
             handler(["type":"down"])
         case .changed:
@@ -161,11 +180,36 @@ final class DesktopSurface: UIView {
         }
     }
 
-    override func willMove(toWindow newWindow: UIWindow?) {
-        if newWindow == nil && dragging {
-            handler(["type":"up"])
-            dragging = false
+    // Remember the button-down location before the pan threshold is crossed.
+    // A short click still belongs to the ordinary tap recognizers.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard controlling, touch.type == .indirectPointer, !hardwareScroll.dragging else { return false }
+        pressOrigin = touch.location(in: screen)
+        return true
+    }
+
+    @objc private func clickDrag(_ gesture: UIPanGestureRecognizer) {
+        if gesture.state == .began {
+            guard controlling, !dragging, !hardwareScroll.dragging,
+                  !gesture.buttonMask.contains(.secondary),
+                  let start = pressOrigin, screen.bounds.contains(start) else { return }
+            handler(["type":"point", "x":start.x / screen.bounds.width, "y":start.y / screen.bounds.height])
+            handler(["type":"down"])
+            dragging = true
         }
+        guard dragging else { return }
+        if gesture.state != .cancelled { point(gesture) }
+        if gesture.state == .ended || gesture.state == .cancelled { cancelInteraction() }
+    }
+
+    @objc private func cancelInteraction() {
+        pressOrigin = nil
+        hardwareScroll.cancel()
+        if dragging { handler(["type":"up"]); dragging = false }
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil { cancelInteraction() }
         super.willMove(toWindow: newWindow)
     }
 }

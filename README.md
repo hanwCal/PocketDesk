@@ -24,7 +24,9 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | Click, right-click or drag | Tap, tap with two fingers, or hold and move. |
 | Scroll or zoom | Slide two fingers to scroll. Pinch to zoom and pan the enlarged desktop. |
 | Scroll with a trackpad | Point at a Mac window and slide two fingers up, down or sideways. Over the touch pad, scrolling uses the current Mac pointer. |
-| Type with a Magic Keyboard | Click a text field on the Mac, then type. You can hide the touch keyboard. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
+| Type with a Magic Keyboard | Click a text field on the Mac, then type. On iPad, attaching a keyboard hides the touch keys. Tap **Keyboard** on the quick bar to bring them back. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
+| Drag on the Mac from an iPad trackpad | Click and drag, or hold **Option** and slide two fingers over the remote desktop. Lift your fingers to drop. |
+| Switch Mac desktops (Spaces) | Hold **Control** and swipe horizontally with two fingers over the remote desktop. **Previous desktop** and **Next desktop** are also available under **… → System Action** and on the customizable quick bar. |
 | Open Mac Spotlight | Press **⌥ Space** on the physical keyboard. You can also pin **Spotlight** on the quick bar. |
 | Switch Mac apps from the keyboard | Press **⌥ Tab** to switch or **⇧ ⌥ Tab** to switch backward. |
 | Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
@@ -39,6 +41,12 @@ Physical keyboard input goes to the selected Mac while you control its desktop. 
 iPadOS can take **⌘ Space** and **⌘ Tab** before they reach PocketDesk. While the Mac has keyboard focus, PocketDesk maps the Option shortcuts above to their Mac Command equivalents. To send the original Option combinations, turn off **… → Shortcuts → Use Option shortcuts**. The setting is saved on this device. Other shortcuts, including Option with the arrow keys, keep their usual modifiers.
 
 The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
+
+### Using an iPad trackpad
+
+The Quick Bar stays visible with the touch keys hidden. Your choice to show or hide the keys survives rotation while a physical keyboard is attached. Detach it to return to the normal touch layout.
+
+iPadOS supplies pointer and scroll events without the individual trackpad contacts. PocketDesk cannot forward raw three- or four-finger gestures or mirror Mac trackpad settings. The two-finger shortcuts above work on the remote desktop. Two-finger scrolling works in both directions. A secondary click on the trackpad sends a right-click to the Mac. For desktop switching, update PocketDesk Host on each Mac and keep its **Move left a space** and **Move right a space** keyboard shortcuts set to **Control–Left** and **Control–Right**. The host checks them before each switch.
 
 ### Customize the quick bar
 

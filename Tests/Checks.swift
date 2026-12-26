@@ -111,6 +111,39 @@ import AppKit
         precondition(events.count == 1 && events[0]["type"] as? String == "scroll")
         print("PASS trackpad scroll targeting, zoom, letterbox, fractional axes and relative mode")
 
+        for direction: CGFloat in [-1, 1] {
+            events.removeAll()
+            route = ScrollRoute(mode: .spaces)
+            scroll(CGPoint(x: 160, y: 0), at: .zero, in: zoomed)
+            scroll(CGPoint(x: 20 * direction, y: 2), at: pointer, in: zoomed)
+            precondition(events.isEmpty)
+            scroll(CGPoint(x: 40 * direction, y: -5), at: pointer, in: zoomed)
+            scroll(CGPoint(x: 300 * direction, y: 2), at: pointer, in: zoomed)
+            route.finish { events.append($0) }
+            precondition(events.compactMap { $0["type"] as? String } == ["point", "system"])
+            precondition(events[1]["action"] as? String == (direction < 0 ? "spaceRight" : "spaceLeft"))
+        }
+        events.removeAll()
+        route = ScrollRoute(mode: .spaces)
+        scroll(CGPoint(x: 2, y: -6), at: pointer, in: zoomed)
+        scroll(CGPoint(x: 2, y: -11), at: pointer, in: zoomed)
+        precondition(events.last?["type"] as? String == "scroll" && events.last?["dy"] as? CGFloat == -17)
+        events.removeAll()
+        route = ScrollRoute(mode: .drag)
+        scroll(CGPoint(x: 100, y: 120), at: .zero, in: zoomed)
+        scroll(CGPoint(x: 0, y: 2), at: pointer, in: zoomed)
+        precondition(events.isEmpty && !route.dragging)
+        scroll(CGPoint(x: 300, y: -152), at: pointer, in: zoomed)
+        precondition(route.dragging)
+        scroll(CGPoint(x: 2400, y: -2000), at: pointer, in: zoomed)
+        route.finish { events.append($0) }
+        route.finish { events.append($0) }
+        precondition(!route.dragging)
+        precondition(events.compactMap { $0["type"] as? String } == ["point", "down", "point", "point", "up"])
+        precondition(events[2]["x"] as? CGFloat == 0.5 && events[2]["y"] as? CGFloat == 0.25)
+        precondition(events[3]["x"] as? CGFloat == 1 && events[3]["y"] as? CGFloat == 0)
+        print("PASS one desktop switch per swipe, vertical fallback, bounded drag and cancellation")
+
         // Policy only. Don't invoke a system command during verification.
         for action in SystemActions.supported {
             var request:[String:Any] = ["action":action,"stream":"current"]

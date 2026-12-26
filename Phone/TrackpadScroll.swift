@@ -1,3 +1,4 @@
+import GameController
 import UIKit
 
 /// Hardware scrolling has no touch count. Keep it separate from finger pans,
@@ -5,7 +6,9 @@ import UIKit
 @MainActor
 final class TrackpadScroll: NSObject {
     private let pan = UIPanGestureRecognizer()
-    var origin: CGPoint?
+    private let wheel = UIPanGestureRecognizer()
+    private var origin: CGPoint?
+    private var initialFlags: UIKeyModifierFlags = []
     private weak var desktop: UIImageView?
     private var route = ScrollRoute()
     private var send: (RemoteEvent) -> Void = { _ in }
@@ -14,34 +17,73 @@ final class TrackpadScroll: NSObject {
         get { pan.isEnabled }
         set {
             guard newValue != pan.isEnabled else { return }
-            origin = nil
+            cancel()
             pan.isEnabled = newValue
-            route = ScrollRoute()
+            wheel.isEnabled = newValue
         }
+    }
+
+    var dragging: Bool { route.dragging }
+
+    func target(_ point: CGPoint, modifiers: UIKeyModifierFlags) {
+        origin = point
+        initialFlags = modifiers
+    }
+
+    // Some indirect scroll events carry no modifiers on the pan recognizer.
+    // Sample only modifier keys, only once, while the pointer is on the desktop.
+    private func modifiers() -> UIKeyModifierFlags {
+        let relevant: UIKeyModifierFlags = [.control, .alternate, .command, .shift]
+        var flags = initialFlags.union(pan.modifierFlags).intersection(relevant)
+        guard flags.isEmpty, let input = GCKeyboard.coalesced?.keyboardInput else { return flags }
+        func held(_ code: GCKeyCode) -> Bool { input.button(forKeyCode: code)?.isPressed == true }
+        if held(.leftControl) || held(.rightControl) { flags.insert(.control) }
+        if held(.leftAlt) || held(.rightAlt) { flags.insert(.alternate) }
+        if held(.leftShift) || held(.rightShift) { flags.insert(.shift) }
+        if held(.leftGUI) || held(.rightGUI) { flags.insert(.command) }
+        return flags
+    }
+
+    func cancel() {
+        origin = nil
+        initialFlags = []
+        route.finish(send: send)
     }
 
     func install(on view: UIView, desktop: UIImageView? = nil, send: @escaping (RemoteEvent) -> Void) {
         self.desktop = desktop
         self.send = send
-        pan.allowedTouchTypes = []
-        pan.allowedPressTypes = []
-        pan.allowedScrollTypesMask = [.continuous, .discrete]
-        pan.addTarget(self, action: #selector(scroll))
-        pan.isEnabled = false
-        view.addGestureRecognizer(pan)
+        // A physical wheel should only scroll, even with a modifier held.
+        pan.allowedScrollTypesMask = .continuous
+        wheel.allowedScrollTypesMask = .discrete
+        for gesture in [pan, wheel] {
+            gesture.allowedTouchTypes = []
+            gesture.allowedPressTypes = []
+            gesture.addTarget(self, action: #selector(scroll))
+            gesture.isEnabled = false
+            view.addGestureRecognizer(gesture)
+        }
     }
 
-    @objc private func scroll(_ pan: UIPanGestureRecognizer) {
-        guard let view = pan.view, view.window != nil, pan.isEnabled else { return }
-        switch pan.state {
-        case .began: route = ScrollRoute()
+    @objc private func scroll(_ gesture: UIPanGestureRecognizer) {
+        guard let view = gesture.view, view.window != nil, gesture.isEnabled else { cancel(); return }
+        switch gesture.state {
+        case .began:
+            route.finish(send: send)
+            if gesture === pan, desktop != nil, view.traitCollection.userInterfaceIdiom == .pad {
+                let flags = modifiers()
+                if flags == .control { route = ScrollRoute(mode: .spaces) }
+                if flags == .alternate { route = ScrollRoute(mode: .drag) }
+            }
+            if origin == nil { origin = gesture.location(in: view) }
         case .changed, .ended: break
-        default: origin = nil; return
+        default: cancel(); return
         }
+        guard let origin else { return }
         // A short wheel notch can arrive entirely in the first callback.
-        let delta = pan.translation(in: view)
-        pan.setTranslation(.zero, in: view)
-        route.forward(delta: delta, cursor: origin ?? pan.location(in: view), imageFrame: desktop?.frame, send: send)
-        if pan.state == .ended { origin = nil }
+        let delta = gesture.translation(in: view)
+        gesture.setTranslation(.zero, in: view)
+        route.forward(delta: delta, cursor: origin, imageFrame: desktop?.frame, send: send)
+        if gesture.state == .ended { cancel() }
     }
 }

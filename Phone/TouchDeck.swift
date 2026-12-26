@@ -26,12 +26,13 @@ private final class Cap: UIButton {
 final class KeySurface: UIView {
     var send: (RemoteEvent) -> Void = { _ in }
     private let hardwareScroll = TrackpadScroll()
+    private var dragging = false
     var pad = false {
         didSet {
             if oldValue != pad {
+                endHold()
                 hardwareScroll.enabled = pad
                 modifiers.removeAll()
-                repeatTimer?.invalidate()
                 renderKeys()
             }
         }
@@ -212,9 +213,10 @@ final class KeySurface: UIView {
     @objc private func hold(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began where pad:
+            dragging = true
             send(["type":"down"])
             feedback.selectionChanged()
-        case .changed where pad:
+        case .changed where dragging:
             let point = g.location(in: self)
             let dx = point.x - lastPoint.x, dy = point.y - lastPoint.y
             send(["type":"move", "dx":dx * 2.5, "dy":dy * 2.5])
@@ -226,8 +228,7 @@ final class KeySurface: UIView {
                 self.send(["type":"key", "key":"backspace", "mods":[String]()])
             }
         case .ended, .cancelled, .failed:
-            if pad { send(["type":"up"]) }
-            repeatTimer?.invalidate()
+            endHold()
         default: break
         }
         lastPoint = g.location(in: self)
@@ -235,8 +236,17 @@ final class KeySurface: UIView {
 
     private var lastPoint = CGPoint.zero
 
+    private func endHold() {
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+        if dragging {
+            dragging = false
+            send(["type":"up"])
+        }
+    }
+
     override func willMove(toWindow newWindow: UIWindow?) {
-        if newWindow == nil { repeatTimer?.invalidate() }
+        if newWindow == nil { endHold() }
         super.willMove(toWindow: newWindow)
     }
 }

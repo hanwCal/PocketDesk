@@ -6,6 +6,7 @@ private let graphite = Color(red: 0.062, green: 0.071, blue: 0.09)
 
 struct DeskView: View {
     @ObservedObject var link: DeskLink
+    @StateObject private var keyboard = PhysicalKeyboard()
     @AppStorage("quickBar") private var bar = QuickBarPreferences(pinApps: UIDevice.current.userInterfaceIdiom == .pad)
     @AppStorage("optionShortcuts") private var optionShortcuts = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -42,10 +43,19 @@ struct DeskView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(link.phase == "online")
         .tint(glow)
+        .onChange(of: lifecycle) { _, phase in
+            if phase == .active { keyboard.refresh() }
+        }
+        .onChange(of: keyboard.connected) { _, _ in
+            pad = false
+            hideDeck = nil
+        }
         .onChange(of: link.needsPermission) { _, needed in if needed { curtain = false; sound = false } }
         .onChange(of: link.monitorID) { _, _ in reset += 1 }
         .onChange(of: link.phase) { _, phase in
-            if phase != "online" {
+            if phase == "online" {
+                keyboard.refresh()
+            } else {
                 activeMenu = nil
                 confirmSleep = false
                 compose = false
@@ -106,7 +116,8 @@ struct DeskView: View {
         let w = geo.size.width
         let h = geo.size.height
         let fold = divider(geo)
-        let hidden = hideDeck ?? (h < 475 && fold == nil)
+        let hidden = hideDeck ?? (keyboard.connected || (h < 475 && fold == nil))
+        let keysHidden = hidden || pad || !link.canControl
         let manual = Binding<Bool>(get: { hidden }, set: { hideDeck = $0 })
         Group {
             if hidden || !link.canControl {
@@ -131,7 +142,12 @@ struct DeskView: View {
             }
         }
         .onChange(of: fold != nil) { _, _ in hideDeck = nil }
-        .onChange(of: w > h) { _, _ in hideDeck = nil }
+        .onChange(of: w > h) { _, _ in
+            if !keyboard.connected { hideDeck = nil }
+        }
+        .onChange(of: [keyboard.connected, keysHidden], initial: true) {
+            link.keyboardLayout(attached: keyboard.connected, hidden: keysHidden)
+        }
     }
 
     @ViewBuilder private var display: some View {
@@ -315,7 +331,7 @@ struct DeskView: View {
             pad = false
         case .trackpad:
             pad = !pad
-            hidden.wrappedValue = false
+            hidden.wrappedValue = !pad && keyboard.connected
         case .compose: compose = true
         case .files: files = true
         case .audio: toggleAudio()
@@ -576,8 +592,10 @@ struct DeskView: View {
                     Label("Pinch to zoom. Pan with one finger while zoomed.",systemImage:"plus.magnifyingglass")
                 }
                 Section("Keyboard & trackpad") {
-                    Label("Point at a Mac window and scroll with two fingers on the trackpad. Swipe sideways to scroll horizontally.", systemImage:"hand.draw")
-                    Label("Click a text field on the Mac and type on your physical keyboard. You can hide the touch keyboard and keep typing.", systemImage:"keyboard.fill")
+                    Label("Point at a Mac window and scroll with two fingers in either direction. A secondary click on the trackpad sends a right-click.", systemImage:"hand.draw")
+                    Label("On iPad, connecting a keyboard hides the touch keys. Tap Keyboard to show them again. You can keep typing on the physical keyboard either way.", systemImage:"keyboard.fill")
+                    Label("Click and drag with the trackpad, or hold Option and slide two fingers over the Mac desktop to drag without clicking. Lift both fingers to drop.", systemImage:"hand.draw")
+                    Label("Hold Control and swipe horizontally with two fingers to change Mac desktops. This uses the Mac’s Control–arrow shortcuts. iPadOS handles its own multitasking gestures.", systemImage:"rectangle.on.rectangle")
                     Label("iPadOS uses ⌘ Space and ⌘ Tab for itself. Use ⌥ Space for Mac Spotlight and ⌥ Tab to switch Mac apps. Add Shift to switch backward. Change this in Shortcuts → Use Option shortcuts.", systemImage:"command")
                     Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")

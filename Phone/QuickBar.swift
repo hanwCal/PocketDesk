@@ -4,11 +4,11 @@ import Foundation
 /// are available, and a saved preference can never supply a command payload.
 enum QuickAction: String, CaseIterable, Identifiable {
     case display, fit, trackpad, keyboard
-    case lock, sleep, missionControl, showDesktop, mute, volumeDown, volumeUp
+    case lock, sleep, missionControl, showDesktop, spaceLeft, spaceRight, mute, volumeDown, volumeUp
     case compose, files, audio, cover, resetZoom, spotlight, copy, paste, undo
 
     var id: String { rawValue }
-    static let system: [Self] = [.lock, .sleep, .missionControl, .showDesktop, .mute, .volumeDown, .volumeUp]
+    static let system: [Self] = [.lock, .sleep, .missionControl, .showDesktop, .spaceLeft, .spaceRight, .mute, .volumeDown, .volumeUp]
     static let standard: [Self] = [.display, .fit, .trackpad, .keyboard]
 
     var label: (title: String, symbol: String) {
@@ -21,6 +21,8 @@ enum QuickAction: String, CaseIterable, Identifiable {
         case .sleep: return ("Sleep Mac", "moon")
         case .missionControl: return ("Mission Control", "rectangle.3.group")
         case .showDesktop: return ("Show Desktop", "macwindow")
+        case .spaceLeft: return ("Previous desktop", "arrow.left.square")
+        case .spaceRight: return ("Next desktop", "arrow.right.square")
         case .mute: return ("Toggle Mute", "speaker.slash")
         case .volumeDown: return ("Volume Down", "speaker.minus")
         case .volumeUp: return ("Volume Up", "speaker.plus")

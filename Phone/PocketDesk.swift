@@ -197,6 +197,14 @@ final class DeskLink: ObservableObject {
     }
 
     private var keyboardReady = false
+    private var physicalKeyboard = false
+    private var touchKeysHidden = false
+
+    func keyboardLayout(attached: Bool, hidden: Bool) {
+        physicalKeyboard = attached
+        touchKeysHidden = hidden
+        record()
+    }
 
     func keyboardFocus(_ ready: Bool, session: UUID) {
         guard self.session == session, keyboardReady != ready else { return }
@@ -206,7 +214,7 @@ final class DeskLink: ObservableObject {
 
     private func record() {
         // No private desktop contents, names, events or tokens in diagnostics.
-        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count) keyboardReady=\(keyboardReady)"
+        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count) keyboardReady=\(keyboardReady) physicalKeyboard=\(physicalKeyboard) touchKeysHidden=\(touchKeysHidden)"
         if state != stats {
             stats = state
             try? state.write(to:URL.documentsDirectory.appendingPathComponent("status.txt"),atomically:true,encoding:.utf8)
@@ -446,7 +454,11 @@ final class DeskLink: ObservableObject {
         }
         if command == "system" {
             guard !practicing, !needsPermission, pendingEnd == nil, let action = event["action"] as? String,
-                  systemActions.contains(action), phase == "online", wire != nil, socket != nil else { return }
+                  phase == "online", wire != nil, socket != nil else { return }
+            guard systemActions.contains(action) else {
+                if action == "spaceLeft" || action == "spaceRight" { show("Update PocketDesk Host to switch desktops.") }
+                return
+            }
             if action == "lock" || action == "sleep" {
                 pendingEnd = action
                 let id = session
@@ -488,6 +500,8 @@ final class DeskLink: ObservableObject {
     func disconnect() {
         session = UUID()
         keyboardReady = false
+        physicalKeyboard = false
+        touchKeysHidden = false
         pendingEnd = nil
         systemActions = []
         retry?.cancel()
