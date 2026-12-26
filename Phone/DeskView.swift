@@ -8,6 +8,8 @@ struct DeskView: View {
     @ObservedObject var link: DeskLink
     @State private var pad = false
     @State private var hideDeck: Bool?
+    @State private var activeMenu: String?
+    @State private var dismissingSheet = false
     @State private var compose = false
     @State private var guide = false
     @State private var files = false
@@ -24,6 +26,7 @@ struct DeskView: View {
                 GeometryReader { geo in
                     workspace(geo)
                 }
+                .background(sessionKeyboard)
             } else {
                 MacPicker(link: link) { guide = true }
             }
@@ -39,6 +42,7 @@ struct DeskView: View {
         .onChange(of: link.monitorID) { _, _ in reset += 1 }
         .onChange(of: link.phase) { _, phase in
             if phase != "online" {
+                activeMenu = nil
                 confirmSleep = false
                 compose = false
                 guide = false
@@ -58,11 +62,29 @@ struct DeskView: View {
         } message: {
             Text("This disconnects PocketDesk. You may need someone at the Mac to wake it before you can reconnect.")
         }
-        .sheet(isPresented: $compose) {
+        // The editor can still own first responder after its binding goes
+        // false. Wait for UIKit to finish dismissal before reclaiming focus.
+        .onChange(of: compose || files || guide) { _, presented in
+            if presented { dismissingSheet = true }
+        }
+        .sheet(isPresented: $compose, onDismiss: { dismissingSheet = false }) {
             TextEntry { text in link.send(["type":"text","text":text]) }
         }
-        .sheet(isPresented: $guide) { guideView }
-        .sheet(isPresented: $files) { ExchangeView(exchange:link.exchange) }
+        .sheet(isPresented: $guide, onDismiss: { dismissingSheet = false }) { guideView }
+        .sheet(isPresented: $files, onDismiss: { dismissingSheet = false }) { ExchangeView(exchange:link.exchange) }
+    }
+
+    private var sessionKeyboard: some View {
+        let session = link.sessionID
+        let enabled = lifecycle == .active && link.canControl && !link.switching && !link.needsPermission
+            && activeMenu == nil && !compose && !files && !guide && !dismissingSheet && !confirmSleep
+        return SessionKeyboard(enabled: enabled, send: { event in
+            guard link.sessionID == session, link.phase == "online" else { return }
+            link.send(event)
+        }, focusChanged: { ready in
+            link.keyboardFocus(ready, session: session)
+        })
+        .id(session)
     }
 
     private func divider(_ geo: GeometryProxy) -> CGRect? {
@@ -339,7 +361,7 @@ struct DeskView: View {
         .foregroundStyle(.white)
         if available {
             status.accessibilityHidden(true).overlay {
-                SessionMenu(title:"Switch app",value:name,enabled:!link.switching,items:appItems)
+                SessionMenu(activeMenu: $activeMenu, title:"Switch app",value:name,enabled:!link.switching,items:appItems)
             }
         } else {
             status
@@ -372,7 +394,7 @@ struct DeskView: View {
         .frame(width:44,height:44)
         .accessibilityHidden(true)
         .overlay {
-            SessionMenu(title:"Switch display",value:details,enabled:!link.switching,items:displayItems)
+            SessionMenu(activeMenu: $activeMenu, title:"Switch display",value:details,enabled:!link.switching,items:displayItems)
         }
     }
 
@@ -410,7 +432,7 @@ struct DeskView: View {
             }
             Image(systemName:"ellipsis.circle").frame(width:44,height:44).foregroundStyle(.white)
                 .accessibilityHidden(true)
-                .overlay { SessionMenu(title:"Session options",items:sessionItems) }
+                .overlay { SessionMenu(activeMenu: $activeMenu, title:"Session options",items:sessionItems) }
         }
         .font(.system(size:18,weight:.medium)).padding(.horizontal, 6)
         .frame(height: 46)
@@ -427,6 +449,7 @@ struct DeskView: View {
                     Label("Pinch to zoom. Pan with one finger while zoomed.",systemImage:"plus.magnifyingglass")
                 }
                 Section("Keyboard & trackpad") {
+                    Label("Click a text field on the Mac and type on your physical keyboard. You can hide the touch keyboard and keep typing.", systemImage:"keyboard.fill")
                     Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")

@@ -23,12 +23,15 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | --- | --- |
 | Click, right-click or drag | Tap, tap with two fingers, or hold and move. |
 | Scroll or zoom | Slide two fingers to scroll. Pinch to zoom and pan the enlarged desktop. |
+| Type with a Magic Keyboard | Click a text field on the Mac, then type. You can hide the touch keyboard. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
 | Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
 | Switch to a different Mac | Open **… → Switch Mac** and choose a saved computer. The current session ends before the new one starts. |
 | Change monitors | Tap the numbered monitor button. Each Mac remembers its own last display. |
 | Bring a window to this monitor | Tap a Dock icon or choose **Switch app**. Resizable windows fit around the menu bar and Dock. Use **Fit / Restore** to undo the move. |
 | Move to another device | Tap the same Mac on the other device. The previous session steps aside. Automatic retries leave the active session in control. |
 | Transfer a file | Choose **… → Transfer files**. The Mac uses `~/PocketDesk Transfers` and accepts files up to 20 MB. Existing names are protected. |
+
+Physical keyboard input goes to the selected Mac while you control its desktop. Menus and **Type or dictate** use the keyboard locally. For shortcuts reserved by iPadOS, use **… → Shortcuts**. If the Mac has multiple monitors, click the window on the selected display before typing.
 
 The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
 

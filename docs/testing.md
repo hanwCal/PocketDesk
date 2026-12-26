@@ -40,3 +40,11 @@ For a manual check, open **… → Switch app** while the desktop is changing. T
 3. Choose a display on the first Mac. Use **… → Switch Mac** to connect to the second. Check that it shows the correct desktop, apps and monitors. Switch back and check the original display selection.
 4. While the second Mac is offline, tap it and then tap the first Mac during retries. Wait through the retry interval. The first Mac should remain connected.
 5. To test removal on a disposable pairing, choose **Forget Mac** and cancel first. Then confirm, relaunch and check the other Mac is still available.
+
+## iPad keyboard
+
+1. Connect a physical keyboard and open a disposable document on the selected Mac display. Click the document with the trackpad. Type lowercase, uppercase and punctuation, then check Return, Tab, Backspace and held arrow keys.
+2. Select text with Shift and the arrow keys. Check Command-C, Command-V and Command-Z operate on the Mac once per press. Hide the touch keyboard and repeat.
+3. Open **… → Type or dictate**. Type locally and cancel. The Mac document should stay unchanged. Resume typing on the desktop without reconnecting.
+4. Switch displays, background the app or disconnect while holding an arrow. Repeats must stop. No keystrokes should reach the next desktop until a fresh key press.
+5. With the device connected, `bin/phone-status "$DEVICE_ID"` reports `keyboardReady=true` when the remote view has keyboard focus. This flag measures focus only. No key contents go into status reports.

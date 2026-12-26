@@ -196,9 +196,17 @@ final class DeskLink: ObservableObject {
         }
     }
 
+    private var keyboardReady = false
+
+    func keyboardFocus(_ ready: Bool, session: UUID) {
+        guard self.session == session, keyboardReady != ready else { return }
+        keyboardReady = ready
+        record()
+    }
+
     private func record() {
         // No private desktop contents, names, events or tokens in diagnostics.
-        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count)"
+        let state = "phase=\(phase) authenticated=\(verified) screen=\(display) control=\(canControl) decoded=\(frame != nil) pong=\(sawPong) practice=\(practicing) practiceInput=\(checkedInput) monitors=\(monitors.count) decodedStreams=\(decodedStreams) switching=\(switching) hosts=\(library.macs.count) keyboardReady=\(keyboardReady)"
         if state != stats {
             stats = state
             try? state.write(to:URL.documentsDirectory.appendingPathComponent("status.txt"),atomically:true,encoding:.utf8)
@@ -479,6 +487,7 @@ final class DeskLink: ObservableObject {
     }
     func disconnect() {
         session = UUID()
+        keyboardReady = false
         pendingEnd = nil
         systemActions = []
         retry?.cancel()

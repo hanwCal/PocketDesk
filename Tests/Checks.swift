@@ -19,6 +19,30 @@ import AppKit
         }
         print("PASS window placement, menu and Dock insets, pointer bounds")
 
+        func stroke(_ usage: Int, _ characters: String = "", _ base: String = "", _ mods: [String] = []) -> HardwareStroke? {
+            HardwareStroke.translate(usage: usage, characters: characters, base: base, mods: mods)
+        }
+        precondition(stroke(0x04, "a", "a") == .text("a"))
+        precondition(stroke(0x04, "A", "a", ["shift"]) == .text("A"))
+        precondition(stroke(0x1E, "!", "1", ["shift"]) == .text("!"))
+        precondition(stroke(0x08, "é", "e") == .text("é"))
+        precondition(stroke(0x2C) == .key("space", []))
+        precondition(stroke(0x2A) == .key("backspace", []))
+        precondition(stroke(0x4C) == .key("delete", []))
+        precondition(stroke(0x50, "", "", ["alt", "shift"]) == .key("left", ["alt", "shift"]))
+        precondition(stroke(0x2B, "", "", ["shift"]) == .key("tab", ["shift"]))
+        precondition(stroke(0x28) == .key("return", []) && stroke(0x58) == .key("return", []))
+        precondition(stroke(0x29) == .key("escape", []) && stroke(0x45) == .key("f12", []))
+        precondition(stroke(0x06, "c", "c", ["cmd"]) == .key("c", ["cmd"]))
+        precondition(stroke(0x06, "", "с", ["ctrl"]) == .key("c", ["ctrl"]))
+        precondition(stroke(0x2E, "+", "=", ["cmd","shift"]) == .key("=", ["cmd","shift"]))
+        precondition(stroke(0x1D, "y", "y", ["cmd"]) == .key("y", ["cmd"]))
+        precondition(stroke(0xE1) == nil && stroke(0x39) == nil && stroke(0xE3) == nil)
+        precondition(stroke(0x68, "\u{F710}") == nil && stroke(0x04, "\u{1}") == nil)
+        precondition(stroke(0x2A)?.repeatable == true && stroke(0x4F)?.repeatable == true)
+        precondition(stroke(0x28)?.repeatable == false && stroke(0x2A, "", "", ["cmd"])?.repeatable == false)
+        print("PASS hardware typing, shortcuts, layout changes, navigation, modifiers and repeat policy")
+
         // Policy only. Don't invoke a system command during verification.
         for action in SystemActions.supported {
             var request:[String:Any] = ["action":action,"stream":"current"]

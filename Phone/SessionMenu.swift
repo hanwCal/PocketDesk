@@ -4,6 +4,7 @@ import UIKit
 /// One UIKit button for the lifetime of each trigger. Updating the backing
 /// provider only changes the *next* presentation, even while an app is opening.
 struct SessionMenu: UIViewRepresentable {
+    @Binding var activeMenu: String?
     let title: String
     var value = ""
     var enabled = true
@@ -14,7 +15,7 @@ struct SessionMenu: UIViewRepresentable {
     }
     func makeCoordinator() -> Provider { Provider() }
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .custom)
+        let button = SessionMenuButton(type: .custom)
         button.showsMenuAsPrimaryAction = true
         button.preferredMenuElementOrder = .fixed
         let provider = context.coordinator
@@ -27,6 +28,10 @@ struct SessionMenu: UIViewRepresentable {
     }
     func updateUIView(_ button: UIButton, context: Context) {
         context.coordinator.build = items
+        (button as? SessionMenuButton)?.visibility = { [title, menu = $activeMenu] shown in
+            if shown { menu.wrappedValue = title }
+            else if menu.wrappedValue == title { menu.wrappedValue = nil }
+        }
         if button.accessibilityLabel != title { button.accessibilityLabel = title }
         if button.accessibilityValue != value { button.accessibilityValue = value }
         if button.isEnabled != enabled { button.isEnabled = enabled }
@@ -34,6 +39,24 @@ struct SessionMenu: UIViewRepresentable {
     static func dismantleUIView(_ button: UIButton, coordinator: Provider) {
         coordinator.build = nil
         button.menu = nil
+    }
+}
+
+/// While a local menu is open, arrow keys and Return belong to that menu.
+private final class SessionMenuButton: UIButton {
+    var visibility: ((Bool) -> Void)?
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+        willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+        visibility?(true)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+        willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        if let animator { animator.addCompletion { [visibility] in visibility?(false) } }
+        else { visibility?(false) }
     }
 }
 
