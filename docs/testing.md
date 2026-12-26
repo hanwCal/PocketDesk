@@ -48,6 +48,8 @@ For a manual check, open **… → Switch app** while the desktop is changing. T
 3. Open **… → Type or dictate**. Type locally and cancel. The Mac document should stay unchanged. Resume typing on the desktop without reconnecting.
 4. Switch displays, background the app or disconnect while holding an arrow. Repeats must stop. No keystrokes should reach the next desktop until a fresh key press.
 5. With the device connected, `bin/phone-status "$DEVICE_ID"` reports `keyboardReady=true` when the remote view has keyboard focus. This flag measures focus only. No key contents go into status reports.
+6. With a window focused on the selected display, press **⌥ Space** once. Verify that Mac Spotlight opens once. Dismiss it with Escape. Try **⌥ Tab** and **⇧ ⌥ Tab**. Check that the remote Mac changes apps and the iPad stays in PocketDesk.
+7. Disable **… → Shortcuts → Use Option shortcuts**, reconnect and verify the setting persists. Confirm that Option-Space and Option-Tab now send Option to the Mac. Re-enable it, open **Type or dictate** and verify its keys stay local. Check plain Space and Option-Left in both modes.
 
 ## iPad trackpad and quick bar
 

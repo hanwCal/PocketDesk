@@ -25,6 +25,8 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | Scroll or zoom | Slide two fingers to scroll. Pinch to zoom and pan the enlarged desktop. |
 | Scroll with a trackpad | Point at a Mac window and slide two fingers up, down or sideways. Over the touch pad, scrolling uses the current Mac pointer. |
 | Type with a Magic Keyboard | Click a text field on the Mac, then type. You can hide the touch keyboard. Use Command shortcuts for Mac editing, Option with arrows to move by word and Shift with arrows to select. |
+| Open Mac Spotlight | Press **⌥ Space** on the physical keyboard. You can also pin **Spotlight** on the quick bar. |
+| Switch Mac apps from the keyboard | Press **⌥ Tab** to switch or **⇧ ⌥ Tab** to switch backward. |
 | Move the pointer while typing | Slide over the keys. Tap a key to type. A separate trackpad is available in the toolbar. |
 | Switch to a different Mac | Open **… → Switch Mac** and choose a saved computer. The current session ends before the new one starts. |
 | Change monitors | Tap the numbered monitor button. Each Mac remembers its own last display. |
@@ -32,7 +34,9 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | Move to another device | Tap the same Mac on the other device. The previous session steps aside. Automatic retries leave the active session in control. |
 | Transfer a file | Choose **… → Transfer files**. The Mac uses `~/PocketDesk Transfers` and accepts files up to 20 MB. Existing names are protected. |
 
-Physical keyboard input goes to the selected Mac while you control its desktop. Menus and **Type or dictate** use the keyboard locally. For shortcuts reserved by iPadOS, use **… → Shortcuts**. If the Mac has multiple monitors, click the window on the selected display before typing.
+Physical keyboard input goes to the selected Mac while you control its desktop. Menus and **Type or dictate** use the keyboard locally. If the Mac has multiple monitors, click a window on the selected display before typing.
+
+iPadOS can take **⌘ Space** and **⌘ Tab** before they reach PocketDesk. While the Mac has keyboard focus, PocketDesk maps the Option shortcuts above to their Mac Command equivalents. To send the original Option combinations, turn off **… → Shortcuts → Use Option shortcuts**. The setting is saved on this device. Other shortcuts, including Option with the arrow keys, keep their usual modifiers.
 
 The **…** menu also includes Mac audio, dictation, clipboard tools and shortcuts. **Sleep Mac** asks for confirmation. A fully sleeping Mac may need someone nearby to wake it. To allow display sleep while keeping the Mac available, enable **Stay reachable on power** and leave it plugged in with the lid open.
 

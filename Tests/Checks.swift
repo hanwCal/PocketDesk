@@ -27,6 +27,23 @@ import AppKit
         precondition(stroke(0x1E, "!", "1", ["shift"]) == .text("!"))
         precondition(stroke(0x08, "é", "e") == .text("é"))
         precondition(stroke(0x2C) == .key("space", []))
+        for (usage, input, name) in [(0x2C, " ", "space"), (0x2B, "\t", "tab")] {
+            let mac = HardwareStroke.key(name, ["cmd"])
+            precondition(stroke(usage, input, input, ["cmd"]) == mac)
+            precondition(stroke(usage, input, input, ["alt"]) == mac)
+            precondition(HardwareStroke.shortcut(input, mods: ["alt"], optionShortcuts: true) == mac)
+            precondition(HardwareStroke.shortcut(input, mods: ["cmd"], optionShortcuts: false) == mac)
+            precondition(HardwareStroke.shortcut(input, mods: ["alt"], optionShortcuts: false) == .key(name, ["alt"]))
+            precondition(HardwareStroke.translate(usage: usage, characters: input, base: input,
+                mods: ["alt"], optionShortcuts: false) == .key(name, ["alt"]))
+            precondition(stroke(usage, input, input, ["ctrl","alt"]) == .key(name, ["ctrl","alt"]))
+            precondition(!mac.repeatable)
+        }
+        precondition(stroke(0x2B, "", "", ["alt","shift"]) == .key("tab", ["cmd","shift"]))
+        precondition(stroke(0x2C, "", "", ["alt","shift"]) == .key("space", ["alt","shift"]))
+        precondition(stroke(0x2C, "", "", ["cmd","alt"]) == .key("space", ["cmd","alt"]))
+        precondition(stroke(0x2C, "", "", ["ctrl"]) == .key("space", ["ctrl"]))
+        precondition(stroke(0x50, "", "", ["alt"]) == .key("left", ["alt"]))
         precondition(stroke(0x2A) == .key("backspace", []))
         precondition(stroke(0x4C) == .key("delete", []))
         precondition(stroke(0x50, "", "", ["alt", "shift"]) == .key("left", ["alt", "shift"]))

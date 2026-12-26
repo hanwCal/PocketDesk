@@ -5,6 +5,7 @@ import UIKit
 /// This is not a text field, so taking focus never opens the system keyboard.
 struct SessionKeyboard: UIViewRepresentable {
     let enabled: Bool
+    var optionShortcuts = true
     let send: (RemoteEvent) -> Void
     let focusChanged: (Bool) -> Void
 
@@ -12,6 +13,7 @@ struct SessionKeyboard: UIViewRepresentable {
     func updateUIView(_ view: KeyboardReceiver, context: Context) {
         view.send = send
         view.focusChanged = focusChanged
+        view.optionShortcuts = optionShortcuts
         view.enabled = enabled
     }
 
@@ -25,6 +27,7 @@ struct SessionKeyboard: UIViewRepresentable {
 final class KeyboardReceiver: UIView {
     var send: ((RemoteEvent) -> Void)?
     var focusChanged: ((Bool) -> Void)?
+    var optionShortcuts = true
     var enabled = false {
         didSet {
             if !enabled { releaseFocus() }
@@ -95,26 +98,34 @@ final class KeyboardReceiver: UIView {
         return mods
     }
 
-    // Give Mac editing commands priority over local paste, copy and undo.
-    // UIKit dispatches a matching key command instead of a raw key press.
+    // Priority applies to in-app focus and editing. iPadOS can still take
+    // Command-Space and Command-Tab before they reach any app responder.
     override var keyCommands: [UIKeyCommand]? {
         guard enabled else { return nil }
-        return ["a", "c", "x", "v", "z", "s", "f", "w", "n", "t"].map {
-            editCommand($0, .command)
-        } + [editCommand("z", [.command, .shift])]
+        var commands = ["a", "c", "x", "v", "z", "s", "f", "w", "n", "t"].map {
+            keyCommand($0, .command)
+        }
+        commands.append(keyCommand("z", [.command, .shift]))
+        for modifier: UIKeyModifierFlags in [.command, .alternate] {
+            commands.append(keyCommand(" ", modifier))
+            commands.append(keyCommand("\t", modifier))
+            commands.append(keyCommand("\t", [modifier, .shift]))
+        }
+        return commands
     }
 
-    private func editCommand(_ key: String, _ flags: UIKeyModifierFlags) -> UIKeyCommand {
-        let command = UIKeyCommand(input: key, modifierFlags: flags, action: #selector(edit(_:)))
+    private func keyCommand(_ key: String, _ flags: UIKeyModifierFlags) -> UIKeyCommand {
+        let command = UIKeyCommand(input: key, modifierFlags: flags, action: #selector(forwardShortcut(_:)))
         command.wantsPriorityOverSystemBehavior = true
         command.allowsAutomaticLocalization = false
         return command
     }
 
-    @objc private func edit(_ command: UIKeyCommand) {
+    @objc private func forwardShortcut(_ command: UIKeyCommand) {
         guard active, isFirstResponder, let input = command.input else { return }
         cancelRepeat()
-        send?(HardwareStroke.key(input, Self.modifiers(command.modifierFlags)).event)
+        send?(HardwareStroke.shortcut(input, mods: Self.modifiers(command.modifierFlags),
+                                      optionShortcuts: optionShortcuts).event)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -122,8 +133,10 @@ final class KeyboardReceiver: UIView {
         for press in presses.sorted(by: { $0.timestamp < $1.timestamp }) {
             guard active, isFirstResponder, let key = press.key else { continue }
             let code = key.keyCode.rawValue
+            let flags = key.modifierFlags.union(event?.modifierFlags ?? [])
             guard let stroke = HardwareStroke.translate(usage: code, characters: key.characters,
-                base: key.charactersIgnoringModifiers, mods: Self.modifiers(key.modifierFlags)) else {
+                base: key.charactersIgnoringModifiers, mods: Self.modifiers(flags),
+                optionShortcuts: optionShortcuts) else {
                 cancelRepeat()
                 continue
             }

@@ -32,8 +32,20 @@ enum HardwareStroke: Equatable {
     private static let punctuation = [0x2D: "-", 0x2E: "=", 0x2F: "[", 0x30: "]", 0x31: "\\",
                                       0x33: ";", 0x34: "'", 0x35: "\u{60}", 0x36: ",", 0x37: ".", 0x38: "/"]
 
-    static func translate(usage: Int, characters: String, base: String, mods: [String]) -> Self? {
-        if let key = special[usage] { return .key(key, mods) }
+    // UIKit can deliver the same shortcut as a key command or as a raw press.
+    // Only remap these exact chords. Other Option combinations still go to macOS.
+    static func shortcut(_ input: String, mods: [String], optionShortcuts: Bool) -> Self {
+        let name = input == " " ? "space" : input == "\t" ? "tab" : input
+        if optionShortcuts {
+            if (name == "space" || name == "tab") && mods == ["alt"] { return .key(name, ["cmd"]) }
+            if name == "tab" && mods == ["alt", "shift"] { return .key(name, ["cmd", "shift"]) }
+        }
+        return .key(name, mods)
+    }
+
+    static func translate(usage: Int, characters: String, base: String, mods: [String],
+                          optionShortcuts: Bool = true) -> Self? {
+        if let key = special[usage] { return shortcut(key, mods: mods, optionShortcuts: optionShortcuts) }
         if (0x3A...0x45).contains(usage) { return .key("f\(usage - 0x39)", mods) }
         // Modifier keys never produce a standalone event. The host releases
         // each chord immediately, even when a connection ends mid-keystroke.

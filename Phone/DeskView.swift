@@ -7,6 +7,7 @@ private let graphite = Color(red: 0.062, green: 0.071, blue: 0.09)
 struct DeskView: View {
     @ObservedObject var link: DeskLink
     @AppStorage("quickBar") private var bar = QuickBarPreferences(pinApps: UIDevice.current.userInterfaceIdiom == .pad)
+    @AppStorage("optionShortcuts") private var optionShortcuts = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customizing = false
     @State private var pad = false
@@ -85,7 +86,7 @@ struct DeskView: View {
         let session = link.sessionID
         let enabled = lifecycle == .active && link.canControl && !link.switching && !link.needsPermission
             && activeMenu == nil && !compose && !files && !guide && !customizing && !dismissingSheet && !confirmSleep
-        return SessionKeyboard(enabled: enabled, send: { event in
+        return SessionKeyboard(enabled: enabled, optionShortcuts: optionShortcuts, send: { event in
             guard link.sessionID == session, link.phase == "online" else { return }
             link.send(event)
         }, focusChanged: { ready in
@@ -379,11 +380,20 @@ struct DeskView: View {
                 ("Spotlight","space"),("Copy","c"),("Paste","v"),("Undo","z"),("Select all","a"),
                 ("New tab","t"),("Close tab","w"),("Switch app","tab"),("Force quit dialog","escape")
             ]
-            editing.append(UIMenu(title:"Shortcuts",image:UIImage(systemName:"command"),children: commands.map { label,key in
-                action(label,"command") {
+            let shortcuts = commands.map { label,key in
+                let item = action(label,"command") {
                     link.send(["type":"key","key":key,"mods":key == "escape" ? ["cmd","alt"] : ["cmd"]])
                 }
-            }))
+                if optionShortcuts && key == "space" { item.subtitle = "⌥ Space" }
+                if optionShortcuts && key == "tab" { item.subtitle = "⌥ Tab" }
+                return item
+            }
+            let option = action("Use Option shortcuts", "keyboard", selected: optionShortcuts) {
+                optionShortcuts.toggle()
+            }
+            option.subtitle = "Send ⌥ Space and ⌥ Tab as Mac Command shortcuts"
+            editing.append(UIMenu(title:"Shortcuts", image:UIImage(systemName:"command"), children:
+                [UIMenu(options: .displayInline, children: shortcuts), UIMenu(options: .displayInline, children: [option])]))
             settings.append(action(curtain ? "Show Mac display" : "Cover Mac display",curtain ? "eye" : "eye.slash") { toggleCover() })
         }
         editing.append(action("Transfer files","folder") { files = true })
@@ -568,6 +578,7 @@ struct DeskView: View {
                 Section("Keyboard & trackpad") {
                     Label("Point at a Mac window and scroll with two fingers on the trackpad. Swipe sideways to scroll horizontally.", systemImage:"hand.draw")
                     Label("Click a text field on the Mac and type on your physical keyboard. You can hide the touch keyboard and keep typing.", systemImage:"keyboard.fill")
+                    Label("iPadOS uses ⌘ Space and ⌘ Tab for itself. Use ⌥ Space for Mac Spotlight and ⌥ Tab to switch Mac apps. Add Shift to switch backward. Change this in Shortcuts → Use Option shortcuts.", systemImage:"command")
                     Label("Slide over keys to move the pointer, then tap Click. Tap modifiers before the next key.", systemImage:"keyboard")
                     Label("Use the trackpad button for a larger touch surface. The keyboard button hides or returns the keys.", systemImage:"rectangle.and.hand.point.up.left")
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")
