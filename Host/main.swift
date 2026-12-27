@@ -1,6 +1,8 @@
 import AppKit
 import ApplicationServices
 
+TerminalProcess.runChildIfNeeded()
+
 @MainActor
 final class HostDelegate: NSObject, NSApplicationDelegate {
     private let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -16,11 +18,13 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
         do {
             server = try DeskServer(power:power) { [weak self] in self?.update() }
             server?.paused = paused
+            if CommandLine.arguments.contains("--enable-terminal") { server?.terminalEnabled = true }
             info = "Ready for a paired device"
         } catch { info = "Unable to start. Check pairing and port." }
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self,selector:#selector(beforeSleep),name:NSWorkspace.willSleepNotification,object:nil)
         center.addObserver(self,selector:#selector(afterWake),name:NSWorkspace.didWakeNotification,object:nil)
+        center.addObserver(self, selector:#selector(beforeSleep), name:NSWorkspace.sessionDidResignActiveNotification, object:nil)
         update()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
@@ -46,14 +50,15 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
         let capture = CGPreflightScreenCaptureAccess(), control = AXIsProcessTrusted()
         power.update(paused:paused)
         let active = server?.active ?? false
-        let status = paused ? "Access paused" : (active ? "Device connected" : info)
+        let terminal = server?.terminalActive == true
+        let status = paused ? "Access paused" : terminal ? "Terminal connected" : (active ? "Device connected" : info)
         let line = "\(status) • Display \(capture ? "on" : "off") • Control \(control ? "on" : "off")"
         let detail = line + (power.holding ? " • Awake on power" : "")
         guard detail != last else { return }
         last = detail
         setup?.refresh()
         try? detail.write(to: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/PocketDesk/status.txt"), atomically:true,encoding:.utf8)
-        tray.button?.image = NSImage(systemSymbolName: active ? "record.circle.fill" : "display", accessibilityDescription: "PocketDesk")
+        tray.button?.image = NSImage(systemSymbolName: terminal ? "terminal" : active ? "record.circle.fill" : "display", accessibilityDescription: "PocketDesk")
         tray.button?.contentTintColor = active ? .systemRed : nil
         tray.button?.title = active ? " LIVE" : (capture && control ? "" : " !")
         tray.button?.toolTip = line
@@ -65,6 +70,8 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
         item("PocketDesk  ·  " + status)
         menu.addItem(.separator())
         item(paused ? "Resume access" : active ? "Disconnect and pause" : "Pause access", #selector(toggle))
+        item("Allow Terminal", #selector(toggleTerminal))
+        menu.items.last?.state = server?.terminalEnabled == true ? .on : .off
         item("Stay reachable on power", #selector(togglePower))
         menu.items.last?.state = power.enabled ? .on : .off
         item((capture ? "✓  " : "Allow ") + "Screen Recording", #selector(screen))
@@ -72,6 +79,12 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         item("Quit PocketDesk Host", #selector(quit))
         tray.menu = menu
+    }
+    @objc private func toggleTerminal() {
+        guard let server else { return }
+        server.terminalEnabled.toggle()
+        last = ""
+        update()
     }
     @objc private func togglePower() {
         power.enabled.toggle()

@@ -48,6 +48,41 @@ struct DeskApp: Identifiable {
 @MainActor
 final class DeskLink: ObservableObject {
     let video = DeskFrames()
+    @Published var terminalEnabled = false
+    @Published var terminalSupported = false
+    @Published var showingTerminal = false
+    @Published var terminal: RemoteTerminal?
+
+    func openTerminal() {
+        guard phase == "online", terminalEnabled, canControl, !practicing, !switching, !awaitingFrame else { return }
+        if let terminal, terminal.ended == nil {
+            showingTerminal = true
+            terminal.setVisible(true)
+            return
+        }
+        terminal?.dispose()
+        let current = session
+        let shell = RemoteTerminal { [weak self] event in
+            guard let self, self.session == current, self.phase == "online" else { return }
+            self.send(event)
+        }
+        terminal = shell
+        showingTerminal = true
+    }
+
+    func leaveTerminal(close: Bool = false) {
+        guard let terminal else { return }
+        if close {
+            terminal.dispose()
+            self.terminal = nil
+        } else {
+            terminal.setVisible(false)
+        }
+        showingTerminal = false
+        lastFrame = Date()
+        if switching { switchBegan = lastFrame }
+        send(["type":"keyframe"])
+    }
     var frame: UIImage? {
         get { video.image }
         set { video.image = newValue }
@@ -267,6 +302,7 @@ final class DeskLink: ObservableObject {
                     self.fps = self.frames
                     self.frames = 0
                     self.send(["type":"ping"])
+                    if self.showingTerminal { continue }
                     if self.switching && Date().timeIntervalSince(self.switchBegan) > 9 {
                         self.fail("Display change timed out. Reconnecting…")
                         return
@@ -297,6 +333,8 @@ final class DeskLink: ObservableObject {
                 if welcome["type"] as? String == "busy" { self?.handedOff(); return }
                 guard welcome["type"] as? String == "welcome" else { throw DeskError.invalidMessage }
                 self?.systemActions = welcome["actions"] as? [String] ?? []
+                self?.terminalSupported = welcome["terminal"] is Bool
+                self?.terminalEnabled = welcome["terminal"] as? Bool == true
                 self?.online(wire, name: welcome["name"] as? String ?? "MacBook")
                 while !Task.isCancelled {
                     guard case let .data(bytes) = try await socket.receive() else { throw DeskError.invalidMessage }
@@ -330,6 +368,7 @@ final class DeskLink: ObservableObject {
     }
 
     func selectMonitor(_ id: String) {
+        if showingTerminal { leaveTerminal() }
         guard phase == "online", !switching, id != monitorID, monitors.contains(where: { $0.id == id }) else { return }
         targetID = id
         switching = true
@@ -378,6 +417,17 @@ final class DeskLink: ObservableObject {
         case .event:
             guard let obj = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw DeskError.invalidMessage }
             if let type = obj["type"] as? String, type.hasPrefix("file.") { exchange.handle(obj); return }
+            if let type = obj["type"] as? String, type.hasPrefix("terminal.") {
+                if type == "terminal.access" {
+                    terminalEnabled = obj["enabled"] as? Bool == true
+                    if !terminalEnabled, let terminal {
+                        if showingTerminal { leaveTerminal(close: true) }
+                        else { terminal.dispose(); self.terminal = nil }
+                        show("Terminal access ended on the Mac.")
+                    }
+                } else { terminal?.receive(obj) }
+                return
+            }
             switch obj["type"] as? String {
             case "monitors":
                 guard let selected = obj["selected"] as? String, let items = obj["items"] as? [[String:Any]],
@@ -457,7 +507,7 @@ final class DeskLink: ObservableObject {
         var event = original
         let command = event["type"] as? String ?? ""
         if ["move","point","down","up","scroll","click","key","activate","text","fit","cover","system"].contains(command) {
-            guard canControl && !switching && !awaitingFrame else { return }
+            guard canControl && !switching && !awaitingFrame && !showingTerminal else { return }
         }
         if command == "system" {
             guard !practicing, !needsPermission, pendingEnd == nil, let action = event["action"] as? String,
@@ -506,6 +556,11 @@ final class DeskLink: ObservableObject {
     }
     func disconnect() {
         session = UUID()
+        terminal?.dispose()
+        terminal = nil
+        terminalEnabled = false
+        terminalSupported = false
+        showingTerminal = false
         keyboardReady = false
         physicalKeyboard = false
         touchKeysHidden = false

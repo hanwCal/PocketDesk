@@ -10,6 +10,13 @@ final class DeskServer {
     fileprivate let power: Availability
     private let changed: () -> Void
     var active: Bool { viewer != nil }
+    var terminalActive: Bool { viewer?.terminal.running == true }
+    var terminalEnabled = UserDefaults.standard.bool(forKey: "terminalEnabled") {
+        didSet {
+            UserDefaults.standard.set(terminalEnabled, forKey: "terminalEnabled")
+            viewer?.updateTerminalAccess()
+        }
+    }
     var paused = false {
         didSet { if paused { for peer in Array(peers.values) { peer.close() } } }
     }
@@ -73,6 +80,31 @@ private final class DesktopPeer {
     private let cover = DisplayCover()
     private var practice: PracticeDesk?
     private lazy var exchange = HostExchange { [weak self] in self?.event($0) }
+    fileprivate lazy var terminal = HostTerminal(emit: { [weak self] in self?.event($0) },
+        visibilityChanged: { [weak self] visible in
+            guard let self else { return }
+            self.input?.cancelInteraction()
+            self.capture?.pauseEncoding(visible)
+            if !visible && self.open && !self.ending {
+                self.lastVideo = Date()
+                self.capture?.requestKeyframe()
+            }
+        })
+    private var terminalAvailable = false
+
+    private var unlocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String:Any],
+              session[kCGSessionOnConsoleKey] as? Bool == true else { return false }
+        return session["CGSSessionScreenIsLocked"] as? Bool != true
+    }
+    fileprivate func updateTerminalAccess() {
+        let allowed = owner?.terminalEnabled == true && strictStream && practice == nil &&
+            desktopAuthorized && unlocked
+        guard terminalAvailable != allowed else { return }
+        terminalAvailable = allowed
+        if !allowed { terminal.stop("Terminal access ended on this Mac.") }
+        event(["type":"terminal.access", "enabled":allowed])
+    }
     private var readyForInput = false
     private var ending = false
     private let actions = SystemActions()
@@ -86,6 +118,7 @@ private final class DesktopPeer {
     private var lastSeen = Date()
     private var lastApps = ""
     private var lastRights = ""
+    private var desktopAuthorized = false
     private var lastVideo = Date()
     private var pending = 0
     private var needIDR = false
@@ -121,7 +154,9 @@ private final class DesktopPeer {
         guard Date().timeIntervalSince(lastSeen) < (wire == nil ? 5 : 12) else { close(); return }
         guard wire != nil else { return }
         checkRights()
+        updateTerminalAccess()
         refreshMonitors()
+        if terminal.visible { return }
         refreshApps()
         if suspended, let target, CGDisplayIsAsleep(target.number) == 0, Date().timeIntervalSince(lastVideo) > 3 {
             recoverStream(streamToken)
@@ -163,8 +198,9 @@ private final class DesktopPeer {
                         self.strictStream = hello["version"] as? Int == 2
                         self.owner?.power.signalRemoteUser()
                         self.activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiated, .idleSystemSleepDisabled], reason:"Paired remote desktop session")
-                        self.event(["type":"welcome","name":Host.current().localizedName ?? "MacBook","actions":SystemActions.supported])
+                        self.event(["type":"welcome","name":Host.current().localizedName ?? "MacBook","actions":SystemActions.supported,"terminal":false])
                         self.checkRights(preferred:hello["monitor"] as? String)
+                        self.updateTerminalAccess()
                         self.refreshApps()
                     }
                 } catch { self.close(); return }
@@ -228,6 +264,7 @@ private final class DesktopPeer {
     }
     private func checkRights(preferred:String? = nil) {
         let video = CGPreflightScreenCaptureAccess(), control = AXIsProcessTrusted()
+        desktopAuthorized = video && control
         let key = "\(video)-\(control)"
         if lastRights != key {
             lastRights = key
@@ -246,6 +283,7 @@ private final class DesktopPeer {
     private func finish() {
         guard !ending else { return }
         ending = true
+        terminal.stop()
         timeout?.invalidate()
         cover.show(false)
         exchange.reset()
@@ -274,6 +312,16 @@ private final class DesktopPeer {
     }
     private func handle(_ obj: [String:Any]) {
         guard !ending else { return }
+        if let type = obj["type"] as? String, type.hasPrefix("terminal.") {
+            if type == "terminal.open" || type == "terminal.input" || type == "terminal.visibility" {
+                checkRights()
+                updateTerminalAccess()
+            }
+            terminal.handle(obj, stream:streamToken, allowed:terminalAvailable,
+                            ready:readyForInput && !suspended && capture != nil)
+            return
+        }
+        if terminal.visible, !["ping", "bye", "ack"].contains(obj["type"] as? String ?? "") { return }
         if let type = obj["type"] as? String, type.hasPrefix("file.") {
             exchange.handle(obj)
             return
@@ -342,7 +390,7 @@ private final class DesktopPeer {
             DispatchQueue.main.async { if self?.streamToken == token { self?.video(data) } }
         }, audio: { [weak self] data in
             DispatchQueue.main.async {
-                guard let self, self.streamToken == token, self.requestedAudio, self.pending < 7 else { return }
+                guard let self, self.streamToken == token, !self.terminal.visible, self.requestedAudio, self.pending < 7 else { return }
                 self.packet(.audio, data)
             }
         }, failure: { [weak self] _ in
@@ -360,6 +408,7 @@ private final class DesktopPeer {
             }
         }
         capture = stream
+        stream.pauseEncoding(terminal.visible)
         stream.setBitrate(bitrate)
         if practiceOnly {
             do {
@@ -393,7 +442,7 @@ private final class DesktopPeer {
         refreshMonitors(force:true)
     }
     private func video(_ data:Data) {
-        guard open, capture != nil, data.count > 4 else { return }
+        guard open, capture != nil, !terminal.visible, data.count > 4 else { return }
         if pending > 8 || sequence - acked >= 12 {
             needIDR = true
             return
@@ -432,6 +481,7 @@ private final class DesktopPeer {
     func close() {
         guard open else { return }
         open = false
+        terminal.stop()
         timeout?.invalidate()
         cover.show(false)
         exchange.reset()

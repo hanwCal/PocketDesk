@@ -33,6 +33,21 @@ bin/display-test-build
 
 For a manual check, open **… → Switch app** while the desktop is changing. The menu should stay in place until you make a selection. Open **System Action → Sleep Mac** and tap **Cancel**. The Mac should stay awake and the session should remain connected.
 
+## Terminal
+
+The local checks run an interactive zsh process with startup files and history disabled for the test. They exercise job control, raw bytes, resize, output flow control, authorization, stale input and cleanup using disposable session keys.
+
+To test the installed host, enable **Allow Terminal** on an unlocked, idle paired Mac and run the following commands. The probe declines to take over an existing connection. It sends short test strings without Return and checks for echo, switches to the desktop, resumes the shell and closes it. It prints no shell output.
+
+```sh
+swiftc -swift-version 5 Shared/Wire.swift Shared/TerminalProtocol.swift Tests/TerminalProbe.swift -o .build/terminal-probe
+.build/terminal-probe
+```
+
+1. Test **Switch display → Terminal** with one and multiple monitors. Try typing, Tab completion, arrow keys and Control-C. Rotate and check that `stty size` reflects the new geometry.
+2. Use **aA** to change font, size, cursor and theme. Switch to a display, then return. The session and scrollback should survive. Close the shell and check that a new one uses the saved appearance.
+3. Disable **Allow Terminal** while connected. Check that the shell ends and the desktop returns. Re-enable access and verify that a fresh shell starts. Test disconnect, handoff and reconnect with a disposable shell.
+
 ## Two Macs
 
 1. Update an existing one-Mac installation. Verify it still connects without pairing again, then disconnect.

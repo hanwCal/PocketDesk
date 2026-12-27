@@ -19,6 +19,18 @@ import AppKit
         }
         print("PASS window placement, menu and Dock insets, pointer bounds")
 
+        let open: [String:Any] = ["id":UUID().uuidString, "stream":"desk", "cols":80, "rows":24]
+        precondition(TerminalProtocol.canOpen(open, stream:"desk", allowed:true))
+        precondition(!TerminalProtocol.canOpen(open, stream:"stale", allowed:true))
+        precondition(!TerminalProtocol.canOpen(open, stream:"desk", allowed:false))
+        precondition(!TerminalProtocol.validSize(Int.max, 30) && !TerminalProtocol.validSize(80, -1))
+        let raw = Data([0, 3, 9, 27, 255, 240, 160])
+        precondition(TerminalProtocol.payload(["data":raw.base64EncodedString()]) == raw)
+        precondition(TerminalProtocol.payload(["data":"malformed"]) == nil)
+        let oversized = Data(repeating:65, count:TerminalProtocol.maxBytes + 1)
+        precondition(TerminalProtocol.payload(["data":oversized.base64EncodedString()]) == nil)
+        print("PASS terminal access, stream binding, size limits and binary data")
+
         let alphabet = KeyboardLayout.letters.rows
         precondition(alphabet[1].joined() == "qwertyuiop" && alphabet[2].joined() == "asdfghjkl")
         precondition(alphabet[3] == ["shift"] + "zxcvbnm".map(String.init) + ["shift"])

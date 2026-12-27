@@ -1,8 +1,8 @@
 # PocketDesk
 
-Control your Macs from an iPhone or iPad. Slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
+Control your Macs from an iPhone or iPad. Switch between displays and an interactive terminal, slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
 
-[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Touch controls](#touch-controls) · [Magic Keyboard](#magic-keyboard-on-ipad) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
+[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Terminal](#terminal) · [Touch controls](#touch-controls) · [Magic Keyboard](#magic-keyboard-on-ipad) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 <p align="center">
   <img src="docs/screenshots/ipad-session.png" alt="PocketDesk on iPad in landscape, with a poster editor above the app switcher and Mac keyboard" width="86%">
@@ -15,7 +15,24 @@ Control your Macs from an iPhone or iPad. Slide across the keyboard to move the 
 | ![My Macs with three paired computers](docs/screenshots/iphone-home.png) | ![A Mac workspace with keyboard shortcuts, app icons and a pointer](docs/screenshots/iphone-session.png) | ![System Action menu with Lock Screen, Sleep Mac and audio controls](docs/screenshots/iphone-system.png) |
 | Tap a paired computer in **My Macs**. | Pick an app, zoom in or use the keyboard as a trackpad. | Open **… → System Action** to lock, sleep or change the volume. |
 
-*Screenshots show the native app in the iPhone and iPad simulators with a sample desktop and artwork.*
+*Screenshots show the native app in the iPhone and iPad simulators with a sample desktop, artwork and terminal output.*
+
+### Terminal
+
+On a Mac you trust, open the **PocketDesk Host** menu and turn on **Allow Terminal**. This gives every device paired to that Mac shell access as the signed-in user during a control session. Leave it off on Macs where you only want desktop access.
+
+Tap the **monitor button → Terminal** on your iPhone or iPad. The picker works with a single monitor too. If the button is hidden, use **… → Switch display → Terminal**. An interactive zsh shell opens in the Mac account’s home directory.
+
+<p align="center">
+  <img src="docs/screenshots/iphone-terminal.png" alt="Terminal showing sample colored command output and a keyboard with Escape, Control, Tab and arrows" width="35%">
+  <img src="docs/screenshots/iphone-terminal-appearance.png" alt="Terminal appearance settings with a live preview, font controls, cursor options and four themes" width="35%">
+</p>
+
+- Tap **aA** for font, size, cursor and theme. PocketDesk saves your choices on this device. [See the iPad layout at 21 pt](docs/screenshots/ipad-terminal.png).
+- Choose a display to return to the desktop. Select **Terminal** again to resume the same shell with its scrollback. Desktop video and audio transmission pause while Terminal is visible.
+- Use **… → Close terminal** to end the shell. Disconnecting, changing Macs, handing control to another device, locking the Mac or revoking access also ends it. Save your work before leaving the app.
+
+PocketDesk uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm/tree/v1.21.0) for local rendering. Terminal traffic travels through the existing paired connection. There is no extra listening port or SSH account to configure.
 
 ### Touch controls
 

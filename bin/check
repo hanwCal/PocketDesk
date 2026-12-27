@@ -5,7 +5,14 @@ mkdir -p .build/cache
 for f in bin/*; do
     if [[ "$(head -1 "$f")" == "#!/bin/bash" ]]; then bash -n "$f"; fi
 done
+bin/terminal-deps
 swiftc -warnings-as-errors -swift-version 5 -module-cache-path .build/cache -typecheck Host/*.swift Shared/*.swift
-swiftc -warnings-as-errors -swift-version 5 -module-cache-path .build/cache -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios26.0 -typecheck Shared/*.swift Phone/*.swift
-swiftc -swift-version 5 -module-cache-path .build/cache Tests/Checks.swift Phone/QuickBar.swift Phone/ScrollRoute.swift Phone/MacLibrary.swift Phone/HardwareStroke.swift Phone/KeyboardLayout.swift Host/Input.swift Host/SystemActions.swift Shared/Wire.swift -o .build/check
+ios=(-swift-version 5 -module-cache-path .build/cache -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios26.0)
+swiftc "${ios[@]}" -suppress-warnings -parse-as-library -module-name SwiftTerm -emit-module -emit-module-path .build/SwiftTerm.swiftmodule \
+    .build/SwiftTerm/SwiftTermBuildInfo.swift .build/SwiftTerm/Sources/SwiftTerm/{,Apple/,Apple/Metal/,iOS/}*.swift
+swiftc -warnings-as-errors "${ios[@]}" -I .build -typecheck Shared/*.swift Phone/*.swift
+swiftc -swift-version 5 -module-cache-path .build/cache Tests/Checks.swift Phone/QuickBar.swift Phone/ScrollRoute.swift Phone/MacLibrary.swift Phone/HardwareStroke.swift Phone/KeyboardLayout.swift Host/Input.swift Host/SystemActions.swift Shared/Wire.swift Shared/TerminalProtocol.swift -o .build/check
 .build/check
+swiftc -swift-version 5 -module-cache-path .build/cache -D TERMINAL_PROCESS_CHECKS \
+    Host/TerminalProcess.swift Host/HostTerminal.swift Shared/Wire.swift Shared/TerminalProtocol.swift Tests/TerminalProcessChecks.swift -o .build/check-terminal
+.build/check-terminal

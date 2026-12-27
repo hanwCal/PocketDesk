@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Build only the iOS library. Omit upstream plugins and executable targets.
+tag=v1.21.0
+revision=222bb3b8dfeeb64ebc37873f5564e5fd241fcbb5
+dest=.build/SwiftTerm
+if [[ -f "$dest/.revision" && "$(cat "$dest/.revision")" == "$revision" ]]; then exit 0; fi
+if [[ -e "$dest" ]]; then
+    echo "Remove the outdated $dest build cache and retry." >&2
+    exit 1
+fi
+
+mkdir -p .build
+temp=$(mktemp -d .build/terminal.XXXXXXXX)
+trap 'rm -rf "$temp"' EXIT
+sourceRepo=${SWIFTTERM_SOURCE:-}
+if [[ -z "$sourceRepo" ]]; then
+    sourceRepo="$temp/upstream"
+    git clone --no-checkout --depth 1 --branch "$tag" https://github.com/migueldeicaza/SwiftTerm.git "$sourceRepo"
+fi
+if [[ "$(git -C "$sourceRepo" rev-parse HEAD)" != "$revision" ]]; then
+    echo "Unexpected SwiftTerm revision for $tag." >&2
+    exit 1
+fi
+
+# Export committed files only, even when using an existing offline checkout.
+mkdir "$temp/library"
+git -C "$sourceRepo" archive "$revision" LICENSE Sources/SwiftTerm |
+    tar -xf - -C "$temp/library" --exclude '*/Mac' --exclude '*.docc' --exclude '*.metal'
+# Despite its location, this Foundation-only type is required by iOSTerminalView.
+git -C "$sourceRepo" show "$revision:Sources/SwiftTerm/Mac/MacAccessibilityService.swift" \
+    > "$temp/library/Sources/SwiftTerm/MacAccessibilityService.swift"
+mv "$temp/library/LICENSE" "$temp/library/SwiftTerm-LICENSE.txt"
+cat > "$temp/library/SwiftTermBuildInfo.swift" <<SWIFT
+enum SwiftTermBuildInfo {
+    static let tag: String? = "$tag"
+    static let branch: String? = nil
+    static let version = "$tag"
+}
+SWIFT
+echo "$revision" > "$temp/library/.revision"
+mv "$temp/library" "$dest"

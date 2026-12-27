@@ -31,7 +31,10 @@ struct DeskView: View {
     var body: some View {
         ZStack {
             graphite.ignoresSafeArea()
-            if link.phase == "online" {
+            if link.phase == "online", link.showingTerminal, let terminal = link.terminal {
+                TerminalWorkspace(link: link, terminal: terminal, picker: displaySwitcher)
+                    .id(terminal.id)
+            } else if link.phase == "online" {
                 GeometryReader { geo in
                     workspace(geo)
                 }
@@ -47,6 +50,7 @@ struct DeskView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(link.phase == "online")
         .tint(glow)
+        .onChange(of: link.showingTerminal) { _, _ in activeMenu = nil }
         .onChange(of: lifecycle) { _, phase in
             if phase == .active { keyboard.refresh() }
         }
@@ -280,7 +284,7 @@ struct DeskView: View {
 
     private func displayItems() -> [UIMenuElement] {
         var items: [UIMenuElement] = link.monitors.enumerated().map { index, monitor in
-            let item = action("\(index+1) · \(monitor.name)","display", selected:monitor.id == link.monitorID) {
+            let item = action("\(index+1) · \(monitor.name)","display", selected:!link.showingTerminal && monitor.id == link.monitorID) {
                 link.selectMonitor(monitor.id)
             }
             item.subtitle = monitorDetails(monitor)
@@ -289,13 +293,25 @@ struct DeskView: View {
         if link.monitors.count > 2 {
             items.append(action("Next display","arrow.right") { nextDisplay() })
         }
+        if !link.practicing, link.canControl {
+            let shell = action("Terminal", "terminal", selected:link.showingTerminal,
+                               enabled:link.terminalEnabled && !link.showingTerminal) {
+                link.openTerminal()
+            }
+            if link.terminalEnabled {
+                shell.subtitle = link.terminal?.connected == true ? "Resume shell" : "Open a shell on this Mac"
+            } else {
+                shell.subtitle = link.terminalSupported ? "Unlock the Mac and check Allow Terminal in PocketDesk Host" : "Update PocketDesk Host on this Mac"
+            }
+            items.append(UIMenu(options:.displayInline, children:[shell]))
+        }
         return items
     }
 
     private func canShow(_ item: QuickAction) -> Bool {
         let desktop = !link.practicing && !link.needsPermission
         switch item {
-        case .display: return desktop && link.monitors.count > 1
+        case .display: return desktop && !link.monitors.isEmpty && (link.canControl || link.monitors.count > 1)
         case .keyboard, .trackpad: return link.canControl
         case .files, .resetZoom: return true
         case .audio: return desktop
@@ -502,8 +518,8 @@ struct DeskView: View {
     }
 
     private var displaySwitcher: some View {
-        let index = activeMonitorIndex
-        let details = index.map { link.monitors[$0] }.map { $0.name + ", " + monitorDetails($0) } ?? ""
+        let index = link.showingTerminal ? nil : activeMonitorIndex
+        let details = index.map { link.monitors[$0] }.map { $0.name + ", " + monitorDetails($0) } ?? "Terminal"
         return HStack(spacing: 3) {
             Image(systemName:"display").font(.system(size:15,weight:.medium))
             if let index { Text("\(index+1)").font(.caption.bold().monospacedDigit()) }
@@ -512,7 +528,8 @@ struct DeskView: View {
         .frame(width:44,height:44)
         .accessibilityHidden(true)
         .overlay {
-            SessionMenu(activeMenu: $activeMenu, title:"Switch display",value:details,enabled:!link.switching,items:displayItems)
+            SessionMenu(activeMenu: $activeMenu, title:"Switch display",value:details,
+                        enabled:link.showingTerminal || !link.switching,items:displayItems)
         }
     }
 
@@ -609,6 +626,7 @@ struct DeskView: View {
             List {
                 Section("Display") {
                     Label("Tap the numbered display button to choose a monitor. You can also open Switch display in the session menu.", systemImage:"display")
+                    Label("Choose Terminal in the display list to open a shell on the Mac. Switch back to a display without losing your shell. Closing Terminal or disconnecting ends it.", systemImage:"terminal")
                     Label("Tap the current app name or a Dock icon to bring its window to the selected display. PocketDesk fits it without entering full screen and restores moved windows when you disconnect.", systemImage:"macwindow")
                     Label("Tap to click. Double-tap to open. Hold and move to drag.", systemImage:"hand.tap")
                     Label("Tap with two fingers to right-click. Slide both fingers to scroll.", systemImage:"hand.draw")

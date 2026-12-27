@@ -9,14 +9,29 @@ settings:
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: 15
+    CURRENT_PROJECT_VERSION: 16
 targets:
+  SwiftTerm:
+    type: library.static
+    platform: iOS
+    sources:
+      - .build/SwiftTerm/Sources/SwiftTerm
+      - .build/SwiftTerm/SwiftTermBuildInfo.swift
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+        SUPPORTS_MACCATALYST: NO
   PocketDesk:
     type: application
     platform: iOS
     sources:
       - Phone
       - Shared
+      - path: .build/SwiftTerm/SwiftTerm-LICENSE.txt
+        buildPhase: resources
+    dependencies:
+      - target: SwiftTerm
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.example.PocketDesk

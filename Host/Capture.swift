@@ -18,6 +18,7 @@ final class DeskCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked 
     private var stopped = false
     private var ready = false
     private var suspended = false
+    private var encodingPaused = false
     private var sentVideo = false
     private var generation: UInt64 = 0
     private var width = 0, height = 0
@@ -39,7 +40,7 @@ final class DeskCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked 
         // Cover both shareable-content discovery and an apparently successful
         // startCapture that never yields its first decodable screen sample.
         queue.asyncAfter(deadline: .now() + 4) { [weak self] in
-            guard let self, !self.stopped, !self.sentVideo, !self.suspended else { return }
+            guard let self, !self.stopped, !self.sentVideo, !self.suspended, !self.encodingPaused else { return }
             if CGDisplayIsAsleep(displayID) != 0 {
                 self.suspendDisplay()
             } else {
@@ -130,6 +131,12 @@ final class DeskCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked 
         onSuspended = nil
         if let encoder { VTCompressionSessionInvalidate(encoder) }
         encoder = nil
+    }
+
+    /// Keep the latest sample available for an instant return from Terminal.
+    /// Skip H.264 and PCM work while the client is looking at its shell.
+    func pauseEncoding(_ paused: Bool) {
+        queue.async { self.encodingPaused = paused }
     }
 
     func requestKeyframe() {
@@ -223,7 +230,7 @@ final class DeskCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked 
                 of type: SCStreamOutputType) {
         guard !stopped, source === stream else { return }
         if type == .audio {
-            if sample.isValid && !suspended && wantsAudio && hasAudio,
+            if sample.isValid && !suspended && !encodingPaused && wantsAudio && hasAudio,
                let pcm = Self.stereoPCM(sample) { audio(pcm) }
             return
         }
@@ -243,7 +250,7 @@ final class DeskCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked 
     }
 
     private func sendLatest() {
-        guard let encoder, let latest else { return }
+        guard !encodingPaused, let encoder, let latest else { return }
         // Drop before encoding, never in the middle of a chain of P frames.
         // Coalesce stalled updates into the newest complete framebuffer.
         if inFlight >= 2 { pending = true; return }

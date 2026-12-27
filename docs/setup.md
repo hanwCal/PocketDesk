@@ -45,6 +45,8 @@ For a persistent connection, stop that test with Control-C and run `bin/tunnel d
 
 ## 2. Build and start the Mac host
 
+The first run of `bin/check` or `bin/phone-build` fetches the pinned [SwiftTerm release](https://github.com/migueldeicaza/SwiftTerm/tree/v1.21.0) from GitHub. The build checks its revision, caches sources locally and bundles its license with the app. For offline builds, point `SWIFTTERM_SOURCE` at an existing Git checkout of that release. For manual Xcode generation, run `bin/terminal-deps` before `xcodegen generate`.
+
 ```sh
 bin/check
 swift bin/icon.swift
@@ -55,6 +57,8 @@ bin/host-install wss://desk.example.com/pocketdesk/v1
 If you have multiple signing identities, set `MAC_SIGN_ID` to the specific identity when running `bin/host-build`. The installer puts the host in `~/Applications`. The first installation creates a random pairing key in the current Mac account. The URL must match the relay, including the path.
 
 In **System Settings → Privacy & Security**, enable **Screen & System Audio Recording** and **Accessibility** for **PocketDesk Host**. Reopen the host if requested. Its menu bar item should show **Ready for a paired device**. To start the host each time you log in, run `bin/host-login`.
+
+**Optional terminal access.** Turn on **Allow Terminal** in the PocketDesk Host menu on each Mac where you want a shell. It starts off. Every device holding the pairing key can use this feature during an active control session on the unlocked Mac. The host runs the shell as your user. Turning the option off closes any active shell. Update both the host and mobile app to use Terminal.
 
 ## 3. Sign, install and pair each device
 
@@ -133,6 +137,7 @@ The host keeps its pairing on update. A development build needs signing again wh
 | Cannot reach the Mac | Check that the Mac is awake, signed in and online, and access is enabled in the menu bar. Check the endpoint path, TLS certificate and SSH forwarding. The tunnel agent logs to `~/Library/Logs/PocketDeskTunnel.log`. |
 | The second Mac fails to connect | Check that each relay port is unique and its Caddy route matches the exact path. The relay port is the second argument to `bin/tunnel`. |
 | Pairing helper cannot find the app | Verify the physical device UDID, exact installed bundle ID and Developer Mode. Keep the phone or tablet unlocked and let Xcode finish preparing it on this Mac. |
+| Terminal unavailable | Update the Mac host, unlock its screen, check **Allow Terminal** in PocketDesk Host and verify the app has a live desktop with control. Reopen the display picker. |
 | Connected but no video | Check Screen Recording access for the installed host, restart it and select a connected display. Practice mode tests the link without sharing your desktop. |
 | Video but no input | Check Accessibility for the same host app. |
 | Pairing prompt | Unlock the device and tap **Check pairing**. For a new device, use `bin/phone-install`. |

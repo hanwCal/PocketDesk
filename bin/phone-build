@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${POCKETDESK_TEAM:?Set POCKETDESK_TEAM to your Apple development team ID}"
 : "${POCKETDESK_BUNDLE_ID:?Set POCKETDESK_BUNDLE_ID to a unique app identifier}"
-mkdir -p .build
+bin/terminal-deps
 xcodegen generate
 xcodebuild -project PocketDesk.xcodeproj -scheme PocketDesk -configuration Release \
     -destination "generic/platform=iOS" -derivedDataPath "$PWD/.build/Derived" \
