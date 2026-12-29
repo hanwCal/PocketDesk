@@ -16,3 +16,5 @@ swiftc -swift-version 5 -module-cache-path .build/cache Tests/Checks.swift Phone
 swiftc -swift-version 5 -module-cache-path .build/cache -D TERMINAL_PROCESS_CHECKS \
     Host/TerminalProcess.swift Host/HostTerminal.swift Shared/Wire.swift Shared/TerminalProtocol.swift Tests/TerminalProcessChecks.swift -o .build/check-terminal
 .build/check-terminal
+swiftc -swift-version 5 -module-cache-path .build/cache Shared/*.swift Tests/ComputeProbe.swift -o .build/compute-probe
+.build/compute-probe --offline

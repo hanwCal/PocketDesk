@@ -10,6 +10,17 @@ final class DeskServer {
     fileprivate let power: Availability
     private let changed: () -> Void
     var active: Bool { viewer != nil }
+    var computing: Bool { peers.values.contains { $0.computeOnly } }
+    var computeEnabled = UserDefaults.standard.bool(forKey: "computeEnabled") {
+        didSet {
+            UserDefaults.standard.set(computeEnabled, forKey:"computeEnabled")
+            if !computeEnabled {
+                for peer in Array(peers.values) where peer.computeOnly { peer.close() }
+            }
+            changed()
+        }
+    }
+    fileprivate func admitCompute() { changed() }
     var terminalActive: Bool { viewer?.terminal.running == true }
     var terminalEnabled = UserDefaults.standard.bool(forKey: "terminalEnabled") {
         didSet {
@@ -62,6 +73,7 @@ final class DeskServer {
     fileprivate func remove(_ peer: DesktopPeer) {
         peers.removeValue(forKey:ObjectIdentifier(peer))
         if viewer === peer { viewer = nil; changed() }
+        if peer.computeOnly { changed() }
     }
 }
 
@@ -74,6 +86,8 @@ private final class DesktopPeer {
     private(set) var clientID: UUID?
     private var wire: Wire?
     private var open = true
+    fileprivate private(set) var computeOnly = false
+    private let compute = HostCompute()
     private var input: DeskInput?
     private var capture: DeskCapture?
     private var timeout: Timer?
@@ -151,8 +165,8 @@ private final class DesktopPeer {
         }
     }
     private func tick() {
-        guard Date().timeIntervalSince(lastSeen) < (wire == nil ? 5 : 12) else { close(); return }
-        guard wire != nil else { return }
+        guard Date().timeIntervalSince(lastSeen) < (wire == nil ? 5 : computeOnly ? 60 : 12) else { close(); return }
+        guard wire != nil, !computeOnly, !ending else { return }
         checkRights()
         updateTerminalAccess()
         refreshMonitors()
@@ -184,8 +198,21 @@ private final class DesktopPeer {
                         guard data.count > 32, data.count < 1024 else { throw DeskError.invalidMessage }
                         let wire = try Wire(pair:self.pair, server:self.challenge, client:Data(data.prefix(32)), isHost:true)
                         let hello = try wire.readEvent(Data(data.dropFirst(32)))
-                        guard hello["type"] as? String == "hello", self.owner?.paused == false else { throw DeskError.invalidMessage }
+                        guard self.owner?.paused == false else { throw DeskError.invalidMessage }
                         self.wire = wire
+                        if hello["type"] as? String == "compute.hello" {
+                            guard hello["version"] as? Int == 1, self.owner?.computeEnabled == true else {
+                                self.event(["type":"compute.disabled"])
+                                self.finish()
+                                return
+                            }
+                            self.computeOnly = true
+                            self.owner?.admitCompute()
+                            self.event(["type":"compute.ready"])
+                            self.receive()
+                            return
+                        }
+                        guard hello["type"] as? String == "hello" else { throw DeskError.invalidMessage }
                         self.clientID = (hello["client"] as? String).flatMap(UUID.init(uuidString:))
                         let userInitiated = hello["takeOver"] as? Bool ?? true
                         guard self.owner?.admit(self,takeOver:userInitiated) == true else {
@@ -312,6 +339,15 @@ private final class DesktopPeer {
     }
     private func handle(_ obj: [String:Any]) {
         guard !ending else { return }
+        if computeOnly {
+            guard owner?.computeEnabled == true, obj["type"] as? String == "compute.request",
+                  let request = obj["request"] as? [String:Any] else { close(); return }
+            compute.request(request) { [weak self] result in
+                guard let self, self.open, self.owner?.computeEnabled == true else { return }
+                self.event(["type":"compute.result", "result":result])
+            }
+            return
+        }
         if let type = obj["type"] as? String, type.hasPrefix("terminal.") {
             if type == "terminal.open" || type == "terminal.input" || type == "terminal.visibility" {
                 checkRights()
@@ -481,6 +517,7 @@ private final class DesktopPeer {
     func close() {
         guard open else { return }
         open = false
+        compute.stop()
         terminal.stop()
         timeout?.invalidate()
         cover.show(false)

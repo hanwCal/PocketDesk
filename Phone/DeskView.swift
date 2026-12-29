@@ -21,6 +21,7 @@ struct DeskView: View {
     @State private var dismissingSheet = false
     @State private var compose = false
     @State private var guide = false
+    @State private var computeMac: PairedMac?
     @State private var files = false
     @State private var curtain = false
     @State private var confirmSleep = false
@@ -40,7 +41,7 @@ struct DeskView: View {
                 }
                 .background(sessionKeyboard)
             } else {
-                MacPicker(link: link) { guide = true }
+                MacPicker(link:link, compute:{ computeMac = $0 }) { guide = true }
             }
             if lifecycle != .active {
                 graphite.ignoresSafeArea()
@@ -53,6 +54,7 @@ struct DeskView: View {
         .onChange(of: link.showingTerminal) { _, _ in activeMenu = nil }
         .onChange(of: lifecycle) { _, phase in
             if phase == .active { keyboard.refresh() }
+            if phase == .background { computeMac = nil }
         }
         .onChange(of: keyboard.connected) { _, _ in
             pad = false
@@ -88,8 +90,11 @@ struct DeskView: View {
         }
         // The editor can still own first responder after its binding goes
         // false. Wait for UIKit to finish dismissal before reclaiming focus.
-        .onChange(of: compose || files || guide || customizing || keyboardSettings) { _, presented in
+        .onChange(of: compose || files || guide || customizing || keyboardSettings || computeMac != nil) { _, presented in
             if presented { dismissingSheet = true }
+        }
+        .sheet(item:$computeMac, onDismiss:{ dismissingSheet = false }) { mac in
+            ComputeWorkspace(mac:mac, macs:link.library.macs)
         }
         .sheet(isPresented: $customizing, onDismiss: { dismissingSheet = false }) {
             QuickBarEditor(bar: $bar)
@@ -108,7 +113,7 @@ struct DeskView: View {
     private var sessionKeyboard: some View {
         let session = link.sessionID
         let enabled = lifecycle == .active && link.canControl && !link.switching && !link.needsPermission
-            && activeMenu == nil && !compose && !files && !guide && !customizing && !dismissingSheet && !confirmSleep
+            && activeMenu == nil && computeMac == nil && !compose && !files && !guide && !customizing && !dismissingSheet && !confirmSleep
         return SessionKeyboard(enabled: enabled && !keyboardSettings, optionShortcuts: optionShortcuts,
                                macGestures: isPad && macGestures, swapCommandOption: isPad && swapCommandOption, send: { event in
             guard link.sessionID == session, link.phase == "online" else { return }
@@ -389,6 +394,9 @@ struct DeskView: View {
         var navigation: [UIMenuElement] = []
         var editing: [UIMenuElement] = []
         var settings: [UIMenuElement] = []
+        if let mac = link.library.selected {
+            navigation.append(action("Compute", "cpu") { computeMac = mac })
+        }
         if link.library.macs.count > 1 {
             let choices = link.library.macs.map { mac in
                 let current = mac.id == link.library.selectedID
@@ -647,6 +655,7 @@ struct DeskView: View {
                     Label("On iPhone Duo, fold halfway with the hinge horizontal to position the controls below the screen.",systemImage:"laptopcomputer")
                 }
                 Section("Session") {
+                    Label("Open Compute from My Macs or the session menu. Turn on Allow Compute in PocketDesk Host to manage jobs without taking over the display.", systemImage:"cpu")
                     Label("Open Customize Quick Bar from the session menu to choose buttons and pin app icons. Tap the chevron to collapse or expand the icons.", systemImage:"slider.horizontal.3")
                     Label("Use the arrows to fit or restore the active Mac window. Open the menu for audio, shortcuts and text entry.", systemImage:"ellipsis.circle")
                     Label("System Action lets you lock your Mac or put it to sleep. Both actions end the session.",systemImage:"lock")

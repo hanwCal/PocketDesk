@@ -1,0 +1,4 @@
+interface:
+  display_name: "PocketDesk Compute"
+  short_description: "Delegate coding jobs to trusted Macs"
+  default_prompt: "Use $pocketdesk-compute to distribute my engineering tasks and review the results."

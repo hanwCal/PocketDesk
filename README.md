@@ -2,7 +2,7 @@
 
 Control your Macs from an iPhone or iPad. Switch between displays and an interactive terminal, slide across the keyboard to move the pointer, tap to type, and bring a window from another monitor onto the screen you're viewing.
 
-[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Terminal](#terminal) · [Touch controls](#touch-controls) · [Magic Keyboard](#magic-keyboard-on-ipad) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
+[Set up PocketDesk](docs/setup.md) · [Add another Mac](docs/setup.md#4-add-another-mac) · [Compute](#compute) · [Terminal](#terminal) · [Touch controls](#touch-controls) · [Magic Keyboard](#magic-keyboard-on-ipad) · [Quick bar](#customize-the-quick-bar) · [How it connects](#how-it-connects) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 <p align="center">
   <img src="docs/screenshots/ipad-session.png" alt="PocketDesk on iPad in landscape, with a poster editor above the app switcher and Mac keyboard" width="86%">
@@ -16,6 +16,18 @@ Control your Macs from an iPhone or iPad. Switch between displays and an interac
 | Tap a paired computer in **My Macs**. | Pick an app, zoom in or use the keyboard as a trackpad. | Open **… → System Action** to lock, sleep or change the volume. |
 
 *Screenshots show the native app in the iPhone and iPad simulators with a sample desktop, artwork and terminal output.*
+
+### Compute
+
+Delegate work to trusted Macs from Claude Code, Codex, or **My Macs → Compute**. Pick a worker or let PocketDesk choose by queue depth, available slots, CPU and memory. A lead can plan independent tasks, run them in separate Git checkouts on its Mac, integrate the results and review the changes while the controller is offline.
+
+<p align="center">
+  <img src="docs/screenshots/iphone-compute.png" width="32%" alt="Two worker Macs with resource gauges and recent agent jobs">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/iphone-compute-new.png" width="32%" alt="Choose automatic scheduling, a project, a provider and an optional lead">
+</p>
+
+The screenshots use simulator sample data. [Set up the first worker or hand over a second Mac](docs/compute.md). The optional **Allow Compute** setting grants all devices paired to that host access to manage jobs, including while its screen is locked. Agent jobs can incur provider charges. Turning it off closes mobile access. Already accepted work continues on its worker.
 
 ### Terminal
 

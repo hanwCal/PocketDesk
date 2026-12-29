@@ -19,6 +19,7 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
             server = try DeskServer(power:power) { [weak self] in self?.update() }
             server?.paused = paused
             if CommandLine.arguments.contains("--enable-terminal") { server?.terminalEnabled = true }
+            if CommandLine.arguments.contains("--enable-compute") { server?.computeEnabled = true }
             info = "Ready for a paired device"
         } catch { info = "Unable to start. Check pairing and port." }
         let center = NSWorkspace.shared.notificationCenter
@@ -49,11 +50,12 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
     func update() {
         let capture = CGPreflightScreenCaptureAccess(), control = AXIsProcessTrusted()
         power.update(paused:paused)
-        let active = server?.active ?? false
+        let computing = server?.computing == true
+        let active = server?.active == true || computing
         let terminal = server?.terminalActive == true
         let status = paused ? "Access paused" : terminal ? "Terminal connected" : (active ? "Device connected" : info)
         let line = "\(status) • Display \(capture ? "on" : "off") • Control \(control ? "on" : "off")"
-        let detail = line + (power.holding ? " • Awake on power" : "")
+        let detail = line + (computing ? " • Compute connected" : "") + (power.holding ? " • Awake on power" : "")
         guard detail != last else { return }
         last = detail
         setup?.refresh()
@@ -72,6 +74,8 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
         item(paused ? "Resume access" : active ? "Disconnect and pause" : "Pause access", #selector(toggle))
         item("Allow Terminal", #selector(toggleTerminal))
         menu.items.last?.state = server?.terminalEnabled == true ? .on : .off
+        item("Allow Compute", #selector(toggleCompute))
+        menu.items.last?.state = server?.computeEnabled == true ? .on : .off
         item("Stay reachable on power", #selector(togglePower))
         menu.items.last?.state = power.enabled ? .on : .off
         item((capture ? "✓  " : "Allow ") + "Screen Recording", #selector(screen))
@@ -83,6 +87,20 @@ final class HostDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleTerminal() {
         guard let server else { return }
         server.terminalEnabled.toggle()
+        last = ""
+        update()
+    }
+    @objc private func toggleCompute() {
+        guard let server else { return }
+        if !server.computeEnabled {
+            let alert = NSAlert()
+            alert.messageText = "Allow paired devices to manage jobs?"
+            alert.informativeText = "All devices paired to this Mac can read logs and code changes, dispatch agents, send instructions and cancel jobs across configured workers, even while the screen is locked. Jobs already accepted continue when you disable access."
+            alert.addButton(withTitle:"Allow Compute")
+            alert.addButton(withTitle:"Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        server.computeEnabled.toggle()
         last = ""
         update()
     }

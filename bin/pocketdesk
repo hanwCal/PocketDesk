@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd_root="$(cd "$(dirname "$0")/.." && pwd)"
+for interpreter in /opt/homebrew/opt/python@3.13/bin/python3.13 /usr/local/opt/python@3.13/bin/python3.13 /opt/homebrew/bin/python3.14 /usr/local/bin/python3.14; do
+  if [[ -x "$interpreter" ]]; then
+    exec "$interpreter" -I -B "$cd_root/Compute/cli.py" "$@"
+  fi
+done
+echo 'Install Python with brew install python@3.13' >&2
+exit 1

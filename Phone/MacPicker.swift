@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MacPicker: View {
     @ObservedObject var link: DeskLink
+    let compute: (PairedMac) -> Void
     let help: () -> Void
     @State private var adding = false
     @State private var renaming: UUID?
@@ -24,6 +25,15 @@ struct MacPicker: View {
                     Image(systemName: "rectangle.connected.to.line.below").foregroundStyle(accent)
                     Text("PocketDesk").font(.headline)
                     Spacer()
+                    if let mac = link.library.selected {
+                        Button { compute(mac) } label: {
+                            Label("Compute", systemImage:"cpu")
+                                .font(.subheadline.weight(.semibold)).padding(.horizontal,12).padding(.vertical,8)
+                                .background(accent.opacity(0.12), in:Capsule())
+                                .frame(minHeight:44)
+                        }
+                        .disabled(waiting)
+                    }
                     Button(action: help) {
                         Image(systemName: "questionmark.circle").font(.title3)
                             .frame(width: 44, height: 44)
@@ -147,6 +157,7 @@ struct MacPicker: View {
             .accessibilityLabel(connecting ? "Cancel connection to \(mac.title)" : "Connect to \(mac.title)")
             .accessibilityValue(detail(mac))
             Menu {
+                Button("Compute", systemImage:"cpu") { compute(mac) }
                 Button {
                     draft = mac.nickname ?? mac.name
                     renaming = mac.id

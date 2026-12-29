@@ -28,3 +28,7 @@ pair.json
 Caddyfile
 *.log
 status.txt
+
+# Compute Python caches
+__pycache__/
+*.pyc
