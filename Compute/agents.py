@@ -121,9 +121,9 @@ def _terminate(pid):
         pass
 
 
-def keep_awake(timeout, env):
+def keep_awake(pid, env):
     if sys.platform == "darwin":
-        return subprocess.Popen(["/usr/bin/caffeinate", "-i", "-t", str(timeout + 1)],
+        return subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(pid)],
                                 stdin=subprocess.DEVNULL, env=env)
 
 
@@ -143,13 +143,22 @@ def run(args, prompt, folder, timeout, events, check):
         try:
             guard = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()),
                                       str(proc.pid)], stdin=subprocess.PIPE, env=env)
-            power = keep_awake(timeout, env)
+            # macOS can transiently refuse an assertion under memory pressure.
+            # Bound it to the agent PID and retry without restarting the job.
+            power = keep_awake(proc.pid, env)
+            next_retry, failures = time.monotonic() + 1, 0
             selector.register(proc.stdout, selectors.EVENT_READ)
             buffered, count = bytearray(), 0
             while selector.get_map() or proc.poll() is None:
                 check()
                 if time.monotonic() >= end:
                     raise ValueError("Agent reached the configured time limit")
+                if power and power.poll() is not None and time.monotonic() >= next_retry and proc.poll() is None:
+                    failures += 1
+                    if failures == 2:
+                        events.log("Idle sleep prevention unavailable. Retrying. Keep this Mac on power and awake.")
+                    power = keep_awake(proc.pid, env)
+                    next_retry = time.monotonic() + min(60, 2 ** min(failures, 6))
                 if not selector.select(.2):
                     continue
                 data = os.read(proc.stdout.fileno(), 65536)

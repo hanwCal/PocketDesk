@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Compute"))
 import worker
@@ -59,6 +59,21 @@ def git(path, *args):
     return subprocess.check_output(["git", "-C", str(path), "-c", "user.name=Test",
                                     "-c", "user.email=test@example.invalid",
                                     "-c", "core.hooksPath=/dev/null", *args]).decode().strip()
+
+
+class PowerTests(unittest.TestCase):
+    def test_transient_rejection(self):
+        refused, active = Mock(), Mock()
+        refused.poll.return_value = 1
+        active.poll.return_value = None
+        command = [sys.executable, "-c", "import time;time.sleep(1.6);print('ok')"]
+        events = Mock(error=None, answer="ok")
+        with tempfile.TemporaryDirectory() as root, patch.object(
+                worker.agents, "keep_awake", side_effect=[refused, active]) as hold:
+            worker.agents.run(command, "sample", Path(root), 12, events, lambda: None)
+        self.assertEqual(hold.call_count, 2)
+        self.assertEqual(hold.call_args_list[0].args[0], hold.call_args_list[1].args[0])
+        active.terminate.assert_called_once()
 
 
 class WorkerTests(unittest.TestCase):
